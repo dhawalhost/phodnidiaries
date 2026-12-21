@@ -1,5 +1,21 @@
-const CACHE = "phodni-v1";
-const SHELL = ["/", "/en", "/hi", "/icon.svg", "/manifest.webmanifest", "/api/bootstrap"];
+const CACHE = "phodni-v2";
+const SHELL = [
+  "/",
+  "/en",
+  "/hi",
+  "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
+  "/manifest.webmanifest",
+  "/api/bootstrap",
+  "/dishes/dal-tadka.jpg",
+  "/dishes/kanda-poha.jpg",
+  "/dishes/jeera-rice.jpg",
+  "/dishes/paneer-bhurji.jpg",
+  "/dishes/masala-omelette.jpg",
+  "/dishes/chicken-curry.jpg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -39,7 +55,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for hashed static assets.
+  // Cache-first for hashed static assets and dish photos.
   event.respondWith(
     caches.match(request).then(
       (cached) =>

@@ -35,6 +35,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
 }
 
 body {
@@ -44,8 +46,20 @@ body {
   font-size: 17px;
   line-height: 1.55;
   margin: 0;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+a,
+button,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 /* Subtle cotton-paper grain overlay — fixed pseudo-element, zero layout cost. */

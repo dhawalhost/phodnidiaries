@@ -18,7 +18,7 @@ export function TopBar({ lang }: { lang: Lang }) {
   const switchTo = pathname.replace(/^\/(en|hi)/, `/${other}`) + search;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-cream/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-line bg-cream/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6 lg:h-[4.5rem] lg:px-10">
         {/* Wordmark */}
         <Link to={href(lang)} className="flex shrink-0 items-center gap-2.5" aria-label={t(lang, "appName")}>

@@ -91,9 +91,9 @@ export function HomePage({ lang }: { lang: Lang }) {
   }
 
   return (
-    <div className="pt-6 sm:pt-8 lg:pt-12">
+    <div className="pt-4 sm:pt-8 lg:pt-12">
       {/* 1. Asymmetric Editorial Hero (7 / 5 split on desktop) */}
-      <section className="grid items-start gap-8 lg:grid-cols-12 lg:gap-12">
+      <section className="grid items-start gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-12">
         <div className="reveal lg:col-span-7 lg:pt-4">
           <p className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-chilli">
             {lang === "en"
@@ -101,7 +101,7 @@ export function HomePage({ lang }: { lang: Lang }) {
               : "भारतीय घरेलू रसोई · हिंदी और अंग्रेज़ी"}
           </p>
 
-          <h1 className="mt-4 font-display text-[clamp(2.5rem,5.4vw,4.6rem)] leading-[1.03] tracking-tight text-ink">
+          <h1 className="mt-3 font-display text-[clamp(2.15rem,7vw,4.6rem)] leading-[1.03] tracking-tight text-ink sm:mt-4">
             {lang === "en" ? (
               <>
                 Cook every dish{" "}
@@ -124,34 +124,41 @@ export function HomePage({ lang }: { lang: Lang }) {
             )}
           </h1>
 
-          <p className="mt-5 max-w-[54ch] text-[1.08rem] leading-relaxed text-ink-soft">
+          <p className="mt-3 max-w-[54ch] text-[0.98rem] leading-relaxed text-ink-soft sm:mt-5 sm:text-[1.08rem]">
             {lang === "en"
               ? "Every recipe calculates nutrition from IFCT 2017 and USDA data, rescales cleanly to any number of people, and guides you one calm step at a time."
               : "हर रेसिपी IFCT 2017 और USDA डेटा से सटीक पोषण निकालती है, लोगों की संख्या के हिसाब से मात्रा बदलती है, और हर स्टेप आसान भाषा में सिखाती है।"}
           </p>
 
           {/* Hero Live Search Bar */}
-          <form onSubmit={handleHeroSearch} className="mt-7 flex max-w-xl flex-col gap-3 sm:flex-row">
-            <label className="flex h-13 flex-1 items-center gap-3 rounded-full border border-line-strong bg-paper px-5 transition-colors focus-within:border-chilli focus-within:ring-2 focus-within:ring-chilli/15">
+          <form onSubmit={handleHeroSearch} className="mt-5 flex max-w-xl flex-col gap-3 sm:mt-7 sm:flex-row">
+            <label className="flex h-12 flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-paper pl-4 pr-1.5 transition-colors focus-within:border-chilli focus-within:ring-2 focus-within:ring-chilli/15 sm:h-13 sm:gap-3 sm:px-5">
               <Icon name="search" size={19} className="shrink-0 text-ink-soft" />
               <input
                 type="text"
                 value={heroQuery}
                 onChange={(e) => setHeroQuery(e.target.value)}
                 placeholder={t(lang, "searchPlaceholder")}
-                className="h-full flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-ink-soft/80"
+                className="h-full min-w-0 flex-1 bg-transparent text-[0.98rem] text-ink outline-none placeholder:text-ink-soft/80 sm:text-[1rem]"
               />
+              <button
+                type="submit"
+                aria-label={t(lang, "searchTitle")}
+                className="press-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-cream hover:bg-chilli sm:hidden"
+              >
+                <Icon name="chevron-right" size={18} />
+              </button>
             </label>
             <button
               type="submit"
-              className="press-tactile h-13 shrink-0 rounded-full bg-ink px-7 text-[0.95rem] font-semibold text-cream hover:bg-chilli"
+              className="press-tactile hidden h-13 shrink-0 rounded-full bg-ink px-7 text-[0.95rem] font-semibold text-cream hover:bg-chilli sm:inline-flex sm:items-center sm:justify-center"
             >
               {t(lang, "searchTitle")}
             </button>
           </form>
 
           {/* Hairline Filter Chips */}
-          <div className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:mt-6 sm:flex-wrap sm:overflow-visible sm:px-0">
             {FILTERS.map((f) => (
               <Link
                 key={f.id}

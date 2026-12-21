@@ -859,8 +859,8 @@ export function RecipePage({ lang }: { lang: Lang }) {
       </div>
 
       {/* Mobile Fixed Thumb-Zone Cook Mode CTA */}
-      <div className="h-20 lg:hidden" />
-      <div className="no-print fixed inset-x-0 bottom-16 z-20 mx-auto max-w-md px-4 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <div className="h-24 lg:hidden" />
+      <div className="no-print fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-md px-4 lg:hidden">
         <Link
           to={href(lang, `/recipe/${recipe.slug}/cook?servings=${servings}`)}
           className="press-tactile flex h-14 items-center justify-center gap-2 rounded-full bg-chilli text-base font-bold text-paper shadow-xl"

@@ -57,6 +57,7 @@ export function CookPage({ lang }: { lang: Lang }) {
   const [note, setNote] = useState("");
   const [ratedOk, setRatedOk] = useState(false);
   const wakeRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -239,7 +240,7 @@ export function CookPage({ lang }: { lang: Lang }) {
   return (
     <div className="flex min-h-dvh flex-col bg-cream">
       {/* Top Theater Bar */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-cream/95 px-4 py-3 backdrop-blur sm:px-8">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-cream/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur sm:px-8">
         <div className="min-w-0">
           <p className="truncate font-display text-xl text-ink">{tx(lang, recipe.title)}</p>
           <p className="font-mono-num text-xs text-ink-soft">
@@ -334,11 +335,41 @@ export function CookPage({ lang }: { lang: Lang }) {
         </aside>
 
         {/* Main Theater Stage */}
-        <div className="flex flex-col justify-between lg:col-span-9">
+        <div
+          className="flex flex-col justify-between lg:col-span-9"
+          onTouchStart={(e) => {
+            const touch = e.touches[0];
+            if (!touch) return;
+            touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+          }}
+          onTouchEnd={(e) => {
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            const touch = e.changedTouches[0];
+            if (!start || !touch) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              if (dx < 0) {
+                if (last) setFinished(true);
+                else goTo(i + 1);
+              } else if (i > 0) {
+                goTo(i - 1);
+              }
+            }
+          }}
+        >
           <div className="max-w-[70ch]">
-            <span className="font-display text-5xl leading-none text-chilli/80 sm:text-6xl">
-              {String(i + 1).padStart(2, "0")}
-            </span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-display text-5xl leading-none text-chilli/80 sm:text-6xl">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              {i === 0 && (
+                <span className="rounded-full border border-line bg-paper px-3 py-1 text-[0.72rem] font-medium text-ink-soft lg:hidden">
+                  {t(lang, "swipeHint")}
+                </span>
+              )}
+            </div>
 
             <p className="mt-4 text-[clamp(1.45rem,2.6vw,2.25rem)] font-medium leading-[1.35] text-ink">
               {tx(lang, step.text)}
@@ -514,6 +545,23 @@ export function CookPage({ lang }: { lang: Lang }) {
 
       {/* Bottom Controls */}
       <footer className="sticky bottom-0 border-t border-line bg-cream/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-8">
+        <div className="mx-auto mb-2.5 flex max-w-[1400px] items-center justify-center gap-1.5 lg:hidden" aria-hidden="true">
+          {recipe.steps.map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => goTo(idx)}
+              aria-label={t(lang, "stepOf").replace("{i}", String(idx + 1)).replace("{n}", String(recipe.steps.length))}
+              className={`h-1.5 rounded-full transition-all ${
+                idx === i
+                  ? "w-6 bg-chilli"
+                  : idx < i
+                    ? "w-2 bg-leaf/70"
+                    : "w-2 bg-line-strong"
+              }`}
+            />
+          ))}
+        </div>
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3">
           <button
             type="button"

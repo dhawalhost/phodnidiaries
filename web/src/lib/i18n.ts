@@ -288,6 +288,24 @@ const STRINGS = {
     hi: "देखना और पकाना हमेशा मुफ़्त है। रेसिपी जोड़ने, रेटिंग, सुझाव या शिकायत के लिए एक प्रोटोटाइप अकाउंट चुनें।",
   },
   continueAs: { en: "Continue as", hi: "आगे बढ़ें:" },
+  pwaInstallTitle: { en: "Install Phodni Diaries", hi: "फ़ोड़नी डायरीज़ ऐप इंस्टॉल करें" },
+  pwaInstallSub: {
+    en: "Works offline in the kitchen with quick cook mode.",
+    hi: "रसोई में बिना इंटरनेट भी तेज़ कुक मोड के साथ चलता है।",
+  },
+  pwaInstallBtn: { en: "Install", hi: "इंस्टॉल" },
+  pwaIosHint: {
+    en: "Tap Share, then 'Add to Home Screen' for the full app experience.",
+    hi: "ऐप की तरह इस्तेमाल करने के लिए Share दबाकर 'Add to Home Screen' चुनें।",
+  },
+  offlineNotice: {
+    en: "Offline — showing saved and cached recipes.",
+    hi: "ऑफ़लाइन — सेव और कैश की गई रेसिपी दिख रही हैं।",
+  },
+  swipeHint: {
+    en: "Swipe left or right to change steps",
+    hi: "स्टेप बदलने के लिए बाएँ या दाएँ स्वाइप करें",
+  },
 } satisfies Record<string, T>;
 
 export type StringKey = keyof typeof STRINGS;

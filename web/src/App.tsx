@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { BottomNav } from "./components/BottomNav";
 import { Logo } from "./components/Logo";
+import { PwaBar } from "./components/PwaBar";
 import { AuthModal } from "./components/RecipeBits";
 import { TopBar } from "./components/TopBar";
 import { AppProvider } from "./lib/AppContext";
@@ -70,7 +71,8 @@ function Shell({ children, fullScreen = false }: { children: (lang: Lang) => Rea
   return (
     <div className="flex min-h-dvh flex-col bg-cream">
       <TopBar lang={lang} />
-      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+      <PwaBar lang={lang} />
+      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pb-8">
         {children(lang)}
       </main>
       <EditorialFooter lang={lang} />
