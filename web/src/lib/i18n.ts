@@ -1,0 +1,288 @@
+import type { Lang, T } from "./types";
+
+/** Interface strings written by hand in both English and Hindi (never machine-translated). */
+const STRINGS = {
+  appName: { en: "Phodni Diaries", hi: "फोडणी डायरीज़" },
+  tagline: { en: "Cook it right the first time", hi: "पहली बार में ही सही बनाएँ" },
+  searchPlaceholder: { en: "Search dishes or ingredients", hi: "व्यंजन या सामग्री खोजें" },
+  whatsInKitchen: { en: "What's in my kitchen?", hi: "मेरी रसोई में क्या है?" },
+  whatsInKitchenSub: { en: "Tick what you have, see what you can make", hi: "जो है उस पर टिक करें, देखें क्या बन सकता है" },
+
+  navHome: { en: "Home", hi: "होम" },
+  navSearch: { en: "Search", hi: "खोज" },
+  navAdd: { en: "Add", hi: "जोड़ें" },
+  navSaved: { en: "Saved", hi: "सेव" },
+  navProfile: { en: "Profile", hi: "प्रोफ़ाइल" },
+
+  rowQuick: { en: "Quick breakfasts", hi: "झटपट नाश्ता" },
+  rowRegional: { en: "Regional favourites", hi: "क्षेत्रीय ख़ास व्यंजन" },
+  rowTrending: { en: "Trending this week", hi: "इस हफ़्ते लोकप्रिय" },
+  rowCommunity: { en: "New from the community", hi: "समुदाय से नई रेसिपी" },
+  rowBeginner: { en: "Never cooked before? Start here", hi: "पहले कभी नहीं पकाया? यहाँ से शुरू करें" },
+  rowAll: { en: "All recipes", hi: "सभी रेसिपी" },
+
+  filterVeg: { en: "Veg", hi: "शाकाहारी" },
+  filterNonveg: { en: "Non-veg", hi: "मांसाहारी" },
+  filterEgg: { en: "Egg", hi: "अंडा" },
+  filterJain: { en: "Jain", hi: "जैन" },
+  filterNoOG: { en: "No onion-garlic", hi: "बिना प्याज़-लहसुन" },
+  filterQuick: { en: "Under 30 min", hi: "30 मिनट से कम" },
+  filterBeginner: { en: "Beginner", hi: "शुरुआती" },
+  filterProtein: { en: "High protein", hi: "हाई प्रोटीन" },
+
+  filtersBtn: { en: "Filters", hi: "फ़िल्टर" },
+  applyFilters: { en: "Apply filters", hi: "फ़िल्टर लागू करें" },
+  clearFilters: { en: "Reset", hi: "रीसेट करें" },
+  maxTimeLabel: { en: "Max time (minutes)", hi: "अधिकतम समय (मिनट)" },
+  maxDifficulty: { en: "Difficulty", hi: "कठिनाई" },
+  regionLabel: { en: "Region", hi: "क्षेत्र" },
+  maxKcalLabel: { en: "Max calories per person", hi: "प्रति व्यक्ति अधिकतम कैलोरी" },
+  minProteinLabel: { en: "Min protein per person (g)", hi: "प्रति व्यक्ति न्यूनतम प्रोटीन (ग्राम)" },
+  anyOption: { en: "Any", hi: "कोई भी" },
+
+  min: { en: "min", hi: "मिनट" },
+  kcal: { en: "kcal", hi: "कैलोरी" },
+  perPerson: { en: "per person", hi: "प्रति व्यक्ति" },
+  difficulty1: { en: "Easy", hi: "आसान" },
+  difficulty2: { en: "Medium", hi: "मध्यम" },
+  difficulty3: { en: "Hard", hi: "कठिन" },
+  prep: { en: "Prep", hi: "तैयारी" },
+  cook: { en: "Cook", hi: "पकाना" },
+  by: { en: "by", hi: "द्वारा" },
+  noRatings: { en: "No ratings yet", hi: "अभी कोई रेटिंग नहीं" },
+  versionLabel: { en: "Version", hi: "संस्करण" },
+  autoTranslated: { en: "Auto-translated", hi: "ऑटो-अनुवादित" },
+
+  cookingFor: { en: "Cooking for", hi: "कितने लोगों के लिए" },
+  people: { en: "people", hi: "लोग" },
+  person: { en: "person", hi: "व्यक्ति" },
+  fewer: { en: "Fewer people", hi: "कम लोग" },
+  more: { en: "More people", hi: "ज़्यादा लोग" },
+  scaleNoteLarge: {
+    en: "Scaling up? Use a wider pot and add 3–5 extra minutes so everything cooks evenly.",
+    hi: "ज़्यादा लोगों के लिए बना रहे हैं? बड़ा बर्तन लें और 3–5 मिनट अतिरिक्त पकाएँ।",
+  },
+
+  nutrition: { en: "Nutrition", hi: "पोषण" },
+  nutritionPending: { en: "Nutrition being checked", hi: "पोषण की जाँच जारी है" },
+  nutritionPendingSub: {
+    en: "More than 10% of this recipe's weight isn't matched to IFCT/USDA data yet, so we hide totals rather than guess.",
+    hi: "इस रेसिपी की 10% से अधिक सामग्री का डेटा अभी मिलान नहीं हुआ है, इसलिए हम अनुमान दिखाने के बजाय इसे छिपाते हैं।",
+  },
+  seeFullNutrition: { en: "See full nutrition", hi: "पूरा पोषण देखें" },
+  hideFullNutrition: { en: "Hide full nutrition", hi: "पूरा पोषण छिपाएँ" },
+  perPersonTab: { en: "Per person", hi: "प्रति व्यक्ति" },
+  wholeDishTab: { en: "Whole dish", hi: "पूरी डिश" },
+  dailyNeeds: { en: "of daily needs", hi: "दैनिक ज़रूरत का" },
+  nutritionNote: {
+    en: "Estimated from ingredients using IFCT 2017 and USDA data. Not medical advice. % uses a reference adult (ICMR-NIN).",
+    hi: "सामग्री से IFCT 2017 और USDA डेटा के आधार पर अनुमान। यह चिकित्सकीय सलाह नहीं है। % एक संदर्भ वयस्क (ICMR-NIN) पर आधारित है।",
+  },
+  salt_note: {
+    en: "Salt is counted at the default amount shown.",
+    hi: "नमक दिखाई गई डिफ़ॉल्ट मात्रा के हिसाब से गिना गया है।",
+  },
+  n_kcal: { en: "Calories", hi: "कैलोरी" },
+  n_protein: { en: "Protein", hi: "प्रोटीन" },
+  n_carbs: { en: "Carbs", hi: "कार्ब्स" },
+  n_fat: { en: "Fat", hi: "वसा" },
+  n_satFat: { en: "Saturated fat", hi: "संतृप्त वसा" },
+  n_fibre: { en: "Fibre", hi: "फ़ाइबर" },
+  n_sugar: { en: "Sugar", hi: "शक्कर" },
+  n_sodium: { en: "Sodium", hi: "सोडियम" },
+  n_iron: { en: "Iron", hi: "आयरन" },
+  n_calcium: { en: "Calcium", hi: "कैल्शियम" },
+  n_vitC: { en: "Vitamin C", hi: "विटामिन C" },
+
+  badgeVegan: { en: "Vegan", hi: "वीगन" },
+  badgeContains: { en: "Contains", hi: "इसमें है" },
+  a_dairy: { en: "dairy", hi: "डेयरी" },
+  a_gluten: { en: "gluten", hi: "ग्लूटेन" },
+  a_nuts: { en: "nuts", hi: "मेवे" },
+  a_peanuts: { en: "peanuts", hi: "मूंगफली" },
+  a_egg: { en: "egg", hi: "अंडा" },
+  a_sesame: { en: "sesame", hi: "तिल" },
+  hingWarning: {
+    en: "Note: hing (asafoetida) is often blended with wheat flour.",
+    hi: "नोट: बाज़ार की हींग अक्सर गेहूं के आटे के साथ मिली होती है।",
+  },
+
+  ingredients: { en: "Ingredients", hi: "सामग्री" },
+  unitKitchen: { en: "Katori / spoon", hi: "कटोरी / चम्मच" },
+  unitGrams: { en: "Grams", hi: "ग्राम" },
+  unitMeasuresTip: {
+    en: "Tap any spoon/katori amount to see its exact site definition.",
+    hi: "सटीक नाप जानने के लिए किसी भी चम्मच/कटोरी की मात्रा पर टैप करें।",
+  },
+  toTaste: { en: "to taste", hi: "स्वादानुसार" },
+  optional: { en: "optional", hi: "वैकल्पिक" },
+  substitute: { en: "Substitute", hi: "विकल्प" },
+  approxNote: { en: "Rounded to the nearest practical kitchen measure.", hi: "सुविधाजनक घरेलू नाप के अनुसार गोल किया गया।" },
+  missingCheckHint: { en: "Tick anything you need to buy.", hi: "जो खरीदना है उस पर टिक करें।" },
+  addToList: { en: "Add ticked items to shopping list", hi: "टिक की गई चीज़ें शॉपिंग लिस्ट में जोड़ें" },
+  addedToList: { en: "Added to shopping list", hi: "शॉपिंग लिस्ट में जुड़ गया" },
+
+  utensils: { en: "Utensils needed", hi: "जरूरी बर्तन" },
+  beforeYouStart: { en: "Before you start", hi: "शुरू करने से पहले" },
+  steps: { en: "Steps", hi: "बनाने की विधि" },
+  startCooking: { en: "Start cooking", hi: "पकाना शुरू करें" },
+  save: { en: "Save", hi: "सेव करें" },
+  saved: { en: "Saved", hi: "सेव हो गया" },
+  share: { en: "Share", hi: "शेयर" },
+  printView: { en: "Print", hi: "प्रिंट" },
+  sourceCredit: { en: "Original source", hi: "मूल स्रोत" },
+
+  ad: { en: "Ad", hi: "विज्ञापन" },
+  adPlaceholder: { en: "Ad slot — never shown in cook mode", hi: "विज्ञापन स्थान — कुक मोड में कभी नहीं" },
+  sponsoredBy: { en: "Sponsored by", hi: "प्रायोजित:" },
+
+  community: { en: "Community", hi: "समुदाय" },
+  suggestEdit: { en: "Suggest an edit", hi: "सुधार सुझाएँ" },
+  reportRecipe: { en: "Report recipe", hi: "रेसिपी की शिकायत करें" },
+  editReasonPlaceholder: { en: "Why should this change? (required)", hi: "यह बदलाव क्यों होना चाहिए? (ज़रूरी)" },
+  submitEdit: { en: "Send suggestion", hi: "सुझाव भेजें" },
+  editSent: { en: "Sent to the recipe owner! A moderator decides if there's no reply in 14 days.", hi: "मालिक को भेजा गया! 14 दिन में जवाब न मिलने पर मॉडरेटर फ़ैसला करेंगे।" },
+  reportSent: { en: "Report received. 3 separate reports hide a recipe pending moderator review.", hi: "शिकायत मिल गई। 3 अलग शिकायतों पर रेसिपी समीक्षा तक छिप जाती है।" },
+  reportReasonUnsafe: { en: "Unsafe instructions", hi: "असुरक्षित निर्देश" },
+  reportReasonNutrition: { en: "Wrong nutrition", hi: "गलत पोषण जानकारी" },
+  reportReasonCopied: { en: "Copied content", hi: "कॉपी की गई सामग्री" },
+  reportReasonOffensive: { en: "Offensive content", hi: "आपत्तिजनक सामग्री" },
+  reportReasonSpam: { en: "Spam", hi: "स्पैम" },
+  reportDetails: { en: "Details (optional)", hi: "विवरण (वैकल्पिक)" },
+  sendReport: { en: "Submit report", hi: "शिकायत भेजें" },
+  recentRatings: { en: "Cooked it ratings", hi: "बनाने वालों की रेटिंग" },
+
+  stepOf: { en: "Step {i} of {n}", hi: "स्टेप {i} / {n}" },
+  stepIngredients: { en: "For this step", hi: "इस स्टेप के लिए" },
+  shouldLookLike: { en: "It should look like:", hi: "यह ऐसा दिखना चाहिए:" },
+  ifThisHappens: { en: "If this happens…", hi: "अगर ऐसा हो जाए…" },
+  safetyNote: { en: "Safety", hi: "सुरक्षा" },
+  startTimer: { en: "Start timer", hi: "टाइमर शुरू करें" },
+  pause: { en: "Pause", hi: "रोकें" },
+  resume: { en: "Resume", hi: "जारी रखें" },
+  reset: { en: "Reset", hi: "रीसेट" },
+  timerDone: { en: "Timer done!", hi: "टाइमर पूरा हुआ!" },
+  whistleTarget: { en: "Count whistles to", hi: "सीटी गिनें:" },
+  countWhistle: { en: "Heard a whistle", hi: "एक सीटी बजी" },
+  whistleDone: { en: "That's enough whistles — turn off the gas and let the pressure drop by itself.", hi: "इतनी सीटियाँ काफ़ी हैं — गैस बंद करें और प्रेशर अपने आप निकलने दें।" },
+  back: { en: "Back", hi: "पीछे" },
+  next: { en: "Next", hi: "आगे" },
+  finish: { en: "Finish", hi: "समाप्त" },
+  close: { en: "Close", hi: "बंद करें" },
+  exitCook: { en: "Exit cook mode", hi: "कुक मोड बंद करें" },
+  screenAwake: { en: "Screen will stay awake while you cook.", hi: "पकाते समय स्क्रीन चालू रहेगी।" },
+  howDidItTurnOut: { en: "How did it turn out?", hi: "कैसा बना?" },
+  ratingNotePlaceholder: { en: "Optional tip for the next cook…", hi: "अगले व्यक्ति के लिए कोई सुझाव (वैकल्पिक)…" },
+  thanksRating: { en: "Thanks for rating!", hi: "रेटिंग के लिए धन्यवाद!" },
+  backToRecipe: { en: "Back to recipe", hi: "रेसिपी पर लौटें" },
+  termsInStep: { en: "Tap a term to see what it means", hi: "मतलब जानने के लिए शब्द पर टैप करें" },
+
+  searchTitle: { en: "Search", hi: "खोज" },
+  kitchenTitle: { en: "What's in my kitchen?", hi: "मेरी रसोई में क्या है?" },
+  result: { en: "recipe", hi: "रेसिपी" },
+  results: { en: "recipes", hi: "रेसिपी" },
+  noResults: { en: "No recipes match. Try a shorter word or remove a filter.", hi: "कोई रेसिपी नहीं मिली। कोई छोटा शब्द आज़माएँ या फ़िल्टर हटाएँ।" },
+  kitchenHint: { en: "Tick what you have. Salt, oil and common spices are assumed.", hi: "जो है उस पर टिक करें। नमक, तेल और आम मसाले मान लिए गए हैं।" },
+  canMakeNow: { en: "You can make this now", hi: "यह अभी बन सकता है" },
+  missing: { en: "Missing", hi: "कमी" },
+
+  savedTitle: { en: "Saved recipes", hi: "सेव की गई रेसिपी" },
+  savedEmpty: { en: "Tap the heart on any recipe to keep it here.", hi: "किसी भी रेसिपी पर दिल दबाएँ, वह यहाँ दिखेगी।" },
+  shoppingList: { en: "Shopping list", hi: "शॉपिंग लिस्ट" },
+  shoppingEmpty: { en: "Nothing on your list yet.", hi: "लिस्ट अभी खाली है।" },
+  clearList: { en: "Clear list", hi: "लिस्ट साफ़ करें" },
+  orderMissing: { en: "Order missing items (affiliate)", hi: "बची हुई चीज़ें मँगवाएँ (एफिलिएट)" },
+  orderAffiliateNote: {
+    en: "Prototype preview: at launch this opens Amazon India / quick-commerce links with clear affiliate disclosure.",
+    hi: "प्रोटोटाइप प्रीव्यू: लॉन्च पर यह स्पष्ट एफिलिएट सूचना के साथ Amazon India / क्विक-कॉमर्स लिंक खोलेगा।",
+  },
+  onThisPhone: { en: "Kept on this phone (offline ready) until you log in.", hi: "लॉगिन करने तक इसी फ़ोन पर सेव (ऑफ़लाइन उपलब्ध) रहेगा।" },
+
+  group_veg: { en: "Vegetables", hi: "सब्ज़ियाँ" },
+  group_dairy: { en: "Dairy", hi: "डेयरी" },
+  group_pulse: { en: "Pulses & Dals", hi: "दालें" },
+  group_grain: { en: "Grains & Rice", hi: "अनाज और चावल" },
+  group_spice: { en: "Masalas & Spices", hi: "मसाले" },
+  group_fat: { en: "Oils & Ghee", hi: "तेल और घी" },
+  group_protein: { en: "Protein", hi: "प्रोटीन" },
+  group_nut: { en: "Nuts & Seeds", hi: "मेवे और बीज" },
+  group_other: { en: "Other", hi: "अन्य" },
+
+  addTitle: { en: "Add a recipe", hi: "रेसिपी जोड़ें" },
+  addSubtitle: {
+    en: "Paste text, upload a photo, or share a link. AI structures it and Go calculates real nutrition from ingredient data.",
+    hi: "टेक्स्ट पेस्ट करें, फ़ोटो डालें या लिंक दें। AI इसे व्यवस्थित करेगा और असली पोषण डेटा से निकाला जाएगा।",
+  },
+  methodText: { en: "Paste text", hi: "टेक्स्ट पेस्ट करें" },
+  methodPhoto: { en: "Photo", hi: "फ़ोटो" },
+  methodWebsite: { en: "Website link", hi: "वेबसाइट लिंक" },
+  methodVideo: { en: "Video link", hi: "वीडियो लिंक" },
+  loadSampleEN: { en: "Try English sample", hi: "अंग्रेज़ी सैंपल भरें" },
+  loadSampleHI: { en: "Try Hindi sample", hi: "हिंदी सैंपल भरें" },
+  startImportBtn: { en: "Turn into recipe page", hi: "रेसिपी पेज बनाएँ" },
+  stage_reading: { en: "Reading input", hi: "इनपुट पढ़ रहे हैं" },
+  stage_structuring: { en: "Structuring steps", hi: "सामग्री और स्टेप्स व्यवस्थित कर रहे हैं" },
+  stage_nutrition: { en: "Calculating nutrition & safety checks", hi: "पोषण और सुरक्षा जाँच" },
+  stage_translating: { en: "Preparing English & Hindi", hi: "अंग्रेज़ी और हिंदी तैयार कर रहे हैं" },
+  reviewTitle: { en: "Check AI guesses before submitting", hi: "सबमिट करने से पहले AI के अनुमान जाँचें" },
+  highlightedNote: {
+    en: "Yellow highlights show amounts AI guessed or ingredients needing confirmation.",
+    hi: "पीले रंग से दिखाई गई चीज़ें वे हैं जिनका AI ने अनुमान लगाया है।",
+  },
+  safetyCheckTitle: { en: "Food safety checks", hi: "फ़ूड सेफ़्टी जाँच" },
+  duplicateCheckTitle: { en: "Possible duplicate", hi: "संभावित मिलती-जुलती रेसिपी" },
+  submitForReview: { en: "Submit for review", hi: "समीक्षा के लिए भेजें" },
+  startOver: { en: "Start over", hi: "फिर से शुरू करें" },
+  instagramHint: {
+    en: "We never scrape Instagram. Paste the reel caption below so we can parse it safely.",
+    hi: "हम Instagram स्क्रैप नहीं करते। कृपया रील का कैप्शन नीचे पेस्ट करें।",
+  },
+
+  profileTitle: { en: "Profile", hi: "प्रोफ़ाइल" },
+  language: { en: "Language", hi: "भाषा" },
+  demoAccount: { en: "Prototype account", hi: "प्रोटोटाइप अकाउंट" },
+  demoAccountSub: { en: "Switch personas to test Guest, Contributor, and Owner/Moderator flows.", hi: "गेस्ट, कंट्रीब्यूटर और मॉडरेटर फ़्लो टेस्ट करने के लिए बदलें।" },
+  tabSubmissions: { en: "My submissions", hi: "मेरी भेजी रेसिपी" },
+  tabEdits: { en: "Edit suggestions", hi: "सुधार सुझाव" },
+  tabModeration: { en: "Moderation queue", hi: "मॉडरेशन कतार" },
+  noSubmissions: { en: "No submissions yet. Add a recipe using AI import!", hi: "अभी कोई रेसिपी नहीं भेजी है।" },
+  noEdits: { en: "No edit suggestions right now.", hi: "अभी कोई सुधार सुझाव नहीं है।" },
+  noReports: { en: "No open reports.", hi: "कोई खुली शिकायत नहीं है।" },
+  simulate14Days: { en: "Simulate 14 days passed", hi: "14 दिन बीतने का टेस्ट करें" },
+  approve: { en: "Accept / Publish", hi: "स्वीकार / प्रकाशित करें" },
+  needsChanges: { en: "Needs changes", hi: "बदलाव ज़रूरी" },
+  reject: { en: "Reject", hi: "अस्वीकार करें" },
+  dismissReport: { en: "Dismiss & keep live", hi: "खारिज करें और लाइव रखें" },
+  keepHidden: { en: "Confirm hidden", hi: "छिपा रहने दें" },
+  beforeLabel: { en: "Before", hi: "पहले" },
+  afterLabel: { en: "After", hi: "बाद में" },
+  prototypeBadge: { en: "Prototype", hi: "प्रोटोटाइप" },
+  loginRequiredTitle: { en: "Sign in to continue", hi: "आगे बढ़ने के लिए लॉगिन करें" },
+  loginRequiredSub: {
+    en: "Browsing and cooking are always free. Choose a prototype account to add recipes, rate, suggest edits, or report.",
+    hi: "देखना और पकाना हमेशा मुफ़्त है। रेसिपी जोड़ने, रेटिंग, सुझाव या शिकायत के लिए एक प्रोटोटाइप अकाउंट चुनें।",
+  },
+  continueAs: { en: "Continue as", hi: "आगे बढ़ें:" },
+} satisfies Record<string, T>;
+
+export type StringKey = keyof typeof STRINGS;
+
+export function t(lang: Lang, key: StringKey): string {
+  return STRINGS[key][lang];
+}
+
+export function tx(lang: Lang, text: T): string {
+  return lang === "hi" && text.hi ? text.hi : text.en;
+}
+
+export function href(lang: Lang, path = ""): string {
+  return `/${lang}${path}`;
+}
+
+export function isLang(v: string | undefined): v is Lang {
+  return v === "en" || v === "hi";
+}
+
+export function allStringKeys(): StringKey[] {
+  return Object.keys(STRINGS) as StringKey[];
+}

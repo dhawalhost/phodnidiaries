@@ -1,0 +1,1036 @@
+package importer
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/dhawalhost/phodnidiaries/internal/model"
+	"github.com/dhawalhost/phodnidiaries/internal/nutrition"
+	"github.com/dhawalhost/phodnidiaries/internal/search"
+	"github.com/dhawalhost/phodnidiaries/internal/store"
+)
+
+// Request describes an AI recipe import request.
+type Request struct {
+	SourceType   string `json:"sourceType"` // text | photo | website | video
+	RawText      string `json:"rawText"`
+	URL          string `json:"url"`
+	PhotoDataURL string `json:"photoDataUrl"`
+	SampleKey    string `json:"sampleKey"`
+	Lang         string `json:"lang"`
+	AuthorName   string `json:"authorName"`
+}
+
+// Pipeline runs the 10-step AI import pipeline asynchronously.
+type Pipeline struct {
+	store          *store.Store
+	anthropicKey   string
+	geminiKey      string
+	stageDelay     time.Duration
+	httpClient     *http.Client
+}
+
+// New creates a Pipeline. Reads ANTHROPIC_API_KEY / GEMINI_API_KEY from environment.
+func New(s *store.Store) *Pipeline {
+	return &Pipeline{
+		store:        s,
+		anthropicKey: strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),
+		geminiKey:    strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		stageDelay:   260 * time.Millisecond,
+		httpClient:   &http.Client{Timeout: 5 * time.Second},
+	}
+}
+
+// SetStageDelay lets tests run without waiting for UI animation delays.
+func (p *Pipeline) SetStageDelay(d time.Duration) {
+	p.stageDelay = d
+}
+
+// LLMConfigured reports whether a live LLM API key is configured.
+func (p *Pipeline) LLMConfigured() (bool, string) {
+	if p.anthropicKey != "" {
+		return true, "anthropic"
+	}
+	if p.geminiKey != "" {
+		return true, "gemini"
+	}
+	return false, ""
+}
+
+func newJobID() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return "imp-" + hex.EncodeToString(b)
+}
+
+// Start creates an ImportJob and runs the pipeline in a background goroutine.
+func (p *Pipeline) Start(req Request) model.ImportJob {
+	if req.SourceType == "" {
+		req.SourceType = "text"
+	}
+	if (req.SourceType == "website" || req.SourceType == "video") && req.URL != "" {
+		if cached, ok := p.store.LookupCachedURL(req.URL); ok && cached.Stage == "done" {
+			return cached
+		}
+	}
+
+	job := model.ImportJob{
+		ID:         newJobID(),
+		SourceType: req.SourceType,
+		Stage:      "reading",
+		StageMessage: model.T{
+			EN: "Reading your recipe...",
+			HI: "आपकी रेसिपी पढ़ रहे हैं...",
+		},
+		Flags:          []model.ImportFlag{},
+		Duplicates:     []model.DuplicateMatch{},
+		SafetyWarnings: []model.SafetyWarning{},
+		CreatedAt:      time.Now().UTC(),
+	}
+	p.store.SaveImportJob(job)
+
+	go p.run(job.ID, req)
+	return job
+}
+
+// RunSync executes the import synchronously (useful for unit tests).
+func (p *Pipeline) RunSync(req Request) model.ImportJob {
+	if req.SourceType == "" {
+		req.SourceType = "text"
+	}
+	job := model.ImportJob{
+		ID:             newJobID(),
+		SourceType:     req.SourceType,
+		Stage:          "reading",
+		Flags:          []model.ImportFlag{},
+		Duplicates:     []model.DuplicateMatch{},
+		SafetyWarnings: []model.SafetyWarning{},
+		CreatedAt:      time.Now().UTC(),
+	}
+	p.store.SaveImportJob(job)
+	p.run(job.ID, req)
+	out, _ := p.store.GetImportJob(job.ID)
+	return out
+}
+
+func (p *Pipeline) updateStage(id, stage string, msg model.T) {
+	job, ok := p.store.GetImportJob(id)
+	if !ok {
+		return
+	}
+	job.Stage = stage
+	job.StageMessage = msg
+	p.store.SaveImportJob(job)
+}
+
+func (p *Pipeline) sleepStage() {
+	if p.stageDelay > 0 {
+		time.Sleep(p.stageDelay)
+	}
+}
+
+func (p *Pipeline) run(id string, req Request) {
+	// Stage 1: Reading / Intake
+	p.updateStage(id, "reading", model.T{EN: "Reading source input...", HI: "रेसिपी का इनपुट पढ़ रहे हैं..."})
+	rawText, sourceNote, sourceCredit := p.intake(req)
+	p.sleepStage()
+
+	// Stage 2: Structuring (LLM if configured, otherwise smart deterministic parser)
+	p.updateStage(id, "structuring", model.T{EN: "Structuring ingredients and steps...", HI: "सामग्री और स्टेप्स व्यवस्थित कर रहे हैं..."})
+	var recipe model.Recipe
+	var flags []model.ImportFlag
+	modelUsed := "phodni-smart-parser-v1 (prototype)"
+	costUSD := 0.0
+
+	if ok, provider := p.LLMConfigured(); ok {
+		if llmRec, llmFlags, used, cost, err := p.tryLLMParse(provider, rawText, req); err == nil {
+			recipe = llmRec
+			flags = llmFlags
+			modelUsed = used
+			costUSD = cost
+		} else {
+			recipe, flags = p.parseDeterministic(rawText, req)
+			sourceNote = strings.TrimSpace(sourceNote + " (Live LLM unavailable, fell back to local parser: " + err.Error() + ")")
+		}
+	} else {
+		recipe, flags = p.parseDeterministic(rawText, req)
+	}
+
+	if req.AuthorName != "" {
+		recipe.Author = req.AuthorName
+	}
+	if recipe.Author == "" {
+		recipe.Author = "Community cook"
+	}
+	if sourceCredit != "" {
+		recipe.SourceCredit = sourceCredit
+	}
+	if req.PhotoDataURL != "" && strings.HasPrefix(req.PhotoDataURL, "data:image/") {
+		recipe.PhotoDataURL = req.PhotoDataURL
+	}
+	p.sleepStage()
+
+	// Stage 3: Ingredient matching + nutrition + food safety + duplicate checks (ALWAYS in Go code)
+	p.updateStage(id, "nutrition", model.T{EN: "Matching ingredients & calculating nutrition...", HI: "सामग्री मिलाकर पोषण निकाल रहे हैं..."})
+	ingMap := p.store.IngredientMap()
+	nutr := nutrition.Calculate(recipe, ingMap)
+	diet := nutrition.DietOf(recipe, ingMap)
+	safetyWarnings := checkSafety(recipe, rawText)
+	duplicates := findDuplicates(recipe, p.store.ListPublishedRecipes(true), ingMap)
+	if len(duplicates) > 0 {
+		flags = append(flags, model.ImportFlag{
+			Field:       "duplicate",
+			Original:    recipe.Title.EN,
+			Interpreted: fmt.Sprintf("Looks like %s by %s", duplicates[0].Title.EN, duplicates[0].Author),
+			Reason:      "Possible duplicate recipe detected; consider adding a variation or tip.",
+			Severity:    "info",
+		})
+	}
+	p.sleepStage()
+
+	// Stage 4: Bilingual check / translation marker
+	p.updateStage(id, "translating", model.T{EN: "Preparing English & Hindi preview...", HI: "अंग्रेज़ी और हिंदी प्रीव्यू तैयार कर रहे हैं..."})
+	recipe.AutoTranslated = true
+	p.sleepStage()
+
+	now := time.Now().UTC()
+	job, _ := p.store.GetImportJob(id)
+	job.Stage = "done"
+	job.StageMessage = model.T{EN: "Ready to review!", HI: "जाँच के लिए तैयार!"}
+	job.Recipe = &recipe
+	job.Nutrition = &nutr
+	job.Diet = &diet
+	job.Flags = flags
+	job.Duplicates = duplicates
+	job.SafetyWarnings = safetyWarnings
+	job.ModelUsed = modelUsed
+	job.CostUSD = costUSD
+	job.Note = sourceNote
+	job.CompletedAt = &now
+	p.store.SaveImportJob(job)
+
+	if (req.SourceType == "website" || req.SourceType == "video") && req.URL != "" {
+		p.store.CacheURL(req.URL, job.ID)
+	}
+}
+
+func (p *Pipeline) intake(req Request) (text, note, credit string) {
+	switch req.SourceType {
+	case "photo":
+		if strings.TrimSpace(req.RawText) != "" {
+			return req.RawText, "Extracted from uploaded photo note.", ""
+		}
+		return sampleHindiPhotoRecipe, "Simulated handwritten Hindi notebook OCR (set ANTHROPIC_API_KEY or GEMINI_API_KEY for live vision OCR).", ""
+	case "website":
+		if req.URL != "" {
+			credit = req.URL
+			if extracted, ok := p.fetchWebsiteRecipe(req.URL); ok {
+				return extracted, "Fetched recipe markup from website link.", req.URL
+			}
+		}
+		if strings.TrimSpace(req.RawText) != "" {
+			return req.RawText, "Used pasted text fallback.", credit
+		}
+		return sampleWebsiteRecipe, "Simulated website schema.org Recipe extraction (link unreachable or blocked in offline prototype).", credit
+	case "video":
+		if req.URL != "" {
+			credit = req.URL
+			if strings.Contains(strings.ToLower(req.URL), "instagram") {
+				if strings.TrimSpace(req.RawText) != "" {
+					return req.RawText, "Parsed pasted Instagram caption (we never scrape Instagram).", req.URL
+				}
+				return sampleVideoRecipe, "Instagram links aren't scraped. Shown as simulated caption import — paste the caption directly when adding a real reel.", req.URL
+			}
+		}
+		if strings.TrimSpace(req.RawText) != "" {
+			return req.RawText, "Parsed video description/captions.", credit
+		}
+		return sampleVideoRecipe, "Simulated YouTube video description/caption import (prototype mode).", credit
+	default:
+		if strings.TrimSpace(req.RawText) == "" {
+			return samplePastedRecipe, "Used sample pasted recipe.", ""
+		}
+		return req.RawText, "", ""
+	}
+}
+
+var jsonLDScriptRe = regexp.MustCompile(`(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
+
+func (p *Pipeline) fetchWebsiteRecipe(rawURL string) (string, bool) {
+	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", false
+	}
+	req.Header.Set("User-Agent", "PhodniDiariesBot/0.1 (+https://phodnidiaries.local)")
+	resp, err := p.httpClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		return "", false
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return "", false
+	}
+	matches := jsonLDScriptRe.FindAllSubmatch(body, -1)
+	for _, m := range matches {
+		if bytes.Contains(bytes.ToLower(m[1]), []byte(`"recipe"`)) {
+			var obj map[string]any
+			if err := json.Unmarshal(bytes.TrimSpace(m[1]), &obj); err == nil {
+				if name, ok := obj["name"].(string); ok {
+					var lines []string
+					lines = append(lines, name)
+					if ings, ok := obj["recipeIngredient"].([]any); ok {
+						lines = append(lines, "Ingredients:")
+						for _, v := range ings {
+							if s, ok := v.(string); ok {
+								lines = append(lines, "- "+s)
+							}
+						}
+					}
+					if insts, ok := obj["recipeInstructions"].([]any); ok {
+						lines = append(lines, "Steps:")
+						for _, v := range insts {
+							switch t := v.(type) {
+							case string:
+								lines = append(lines, t)
+							case map[string]any:
+								if txt, ok := t["text"].(string); ok {
+									lines = append(lines, txt)
+								}
+							}
+						}
+					}
+					return strings.Join(lines, "\n"), true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
+// Optional live LLM parser: uses Anthropic Messages API or Gemini generateContent API when key is present.
+func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Recipe, []model.ImportFlag, string, float64, error) {
+	prompt := fmt.Sprintf(`Convert this recipe into STRICT JSON matching {"title":{"en":"","hi":""},"description":{"en":"","hi":""},"region":{"en":"Indian Home Cooking","hi":"भारतीय घरेलू रसोई"},"baseServings":2,"prepMin":10,"cookMin":15,"difficulty":1,"utensils":[{"en":"","hi":""}],"beforeYouStart":[{"en":"","hi":""}],"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"","qty":1,"unit":"tsp","flagged":false}]}],"steps":[{"text":{"en":"","hi":""},"look":{"en":"","hi":""},"fixes":[{"en":"","hi":""}],"timerSec":0}]}. Keep all quantities faithful; flag vague amounts. Recipe:\n%s`, rawText)
+
+	var responseText string
+	var modelUsed string
+	var cost float64
+
+	if provider == "anthropic" {
+		modelUsed = "claude-3-5-haiku-latest"
+		cost = 0.0025
+		if req.SourceType == "photo" {
+			modelUsed = "claude-3-5-sonnet-latest"
+			cost = 0.012
+		}
+		payload := map[string]any{
+			"model":      modelUsed,
+			"max_tokens": 1800,
+			"messages":   []map[string]any{{"role": "user", "content": prompt}},
+		}
+		b, _ := json.Marshal(payload)
+		hreq, err := http.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages", bytes.NewReader(b))
+		if err != nil {
+			return model.Recipe{}, nil, modelUsed, cost, err
+		}
+		hreq.Header.Set("content-type", "application/json")
+		hreq.Header.Set("x-api-key", p.anthropicKey)
+		hreq.Header.Set("anthropic-version", "2023-06-01")
+		resp, err := p.httpClient.Do(hreq)
+		if err != nil {
+			return model.Recipe{}, nil, modelUsed, cost, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("anthropic status %d", resp.StatusCode)
+		}
+		var out struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || len(out.Content) == 0 {
+			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("invalid anthropic response")
+		}
+		responseText = out.Content[0].Text
+	} else {
+		modelUsed = "gemini-2.0-flash"
+		cost = 0.001
+		endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", modelUsed, p.geminiKey)
+		payload := map[string]any{
+			"contents": []map[string]any{{"parts": []map[string]any{{"text": prompt}}}},
+		}
+		b, _ := json.Marshal(payload)
+		resp, err := p.httpClient.Post(endpoint, "application/json", bytes.NewReader(b))
+		if err != nil {
+			return model.Recipe{}, nil, modelUsed, cost, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("gemini status %d", resp.StatusCode)
+		}
+		var out struct {
+			Candidates []struct {
+				Content struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"candidates"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || len(out.Candidates) == 0 || len(out.Candidates[0].Content.Parts) == 0 {
+			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("invalid gemini response")
+		}
+		responseText = out.Candidates[0].Content.Parts[0].Text
+	}
+
+	// Extract JSON object block from response
+	start := strings.Index(responseText, "{")
+	end := strings.LastIndex(responseText, "}")
+	if start < 0 || end <= start {
+		return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("no json found in LLM output")
+	}
+	var parsed model.Recipe
+	if err := json.Unmarshal([]byte(responseText[start:end+1]), &parsed); err != nil {
+		return model.Recipe{}, nil, modelUsed, cost, err
+	}
+	// Match ingredients back against our canonical master list.
+	ings := p.store.Ingredients()
+	var flags []model.ImportFlag
+	for gi := range parsed.Groups {
+		for ii := range parsed.Groups[gi].Items {
+			it := &parsed.Groups[gi].Items[ii]
+			match, ok := matchIngredient(it.RawName+" "+it.Ing, ings)
+			if ok {
+				it.Ing = match.ID
+			} else {
+				it.Flagged = true
+				flags = append(flags, model.ImportFlag{
+					Field:       fmt.Sprintf("groups.%d.items.%d", gi, ii),
+					Original:    it.RawName,
+					Interpreted: fmt.Sprintf("%v %s", it.Qty, it.Unit),
+					Reason:      "Ingredient not yet in master list; nutrition may be incomplete.",
+					Severity:    "warn",
+				})
+			}
+		}
+	}
+	return parsed, flags, modelUsed, cost, nil
+}
+
+var (
+	servingsRe = regexp.MustCompile(`(?i)(?:serves?|servings?|for)\s*[:\-]?\s*(\d+)`)
+	qtyUnitRe  = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)?|\d+/\d+|[¼½¾])\s*(cups?|katoris?|tbsp|tablespoons?|tsp|teaspoons?|grams?|g|ml|pieces?|cloves?|inch|pinch|leaves|कटोरी|बड़ा चम्मच|छोटा चम्मच|चम्मच|ग्राम|कप)?\s+(.*)$`)
+	timerMinRe = regexp.MustCompile(`(?i)(\d+)\s*(?:min|mins|minute|minutes|मिनट)`)
+	timerSecRe = regexp.MustCompile(`(?i)(\d+)\s*(?:sec|secs|second|seconds|सेकंड)`)
+	whistleRe  = regexp.MustCompile(`(?i)(\d+)\s*(?:whistle|whistles|सीटी|सीटियाँ)`)
+	listNumRe  = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s*`)
+)
+
+func parseFraction(s string) float64 {
+	s = strings.TrimSpace(s)
+	switch s {
+	case "¼":
+		return 0.25
+	case "½":
+		return 0.5
+	case "¾":
+		return 0.75
+	}
+	if strings.Contains(s, "/") {
+		parts := strings.SplitN(s, "/", 2)
+		n, e1 := strconv.ParseFloat(parts[0], 64)
+		d, e2 := strconv.ParseFloat(parts[1], 64)
+		if e1 == nil && e2 == nil && d != 0 {
+			return n / d
+		}
+	}
+	f, _ := strconv.ParseFloat(s, 64)
+	return f
+}
+
+func normaliseUnit(raw string) string {
+	u := strings.ToLower(strings.TrimSpace(raw))
+	switch u {
+	case "cup", "cups", "कप":
+		return "cup"
+	case "katori", "katoris", "कटोरी":
+		return "katori"
+	case "tbsp", "tablespoon", "tablespoons", "बड़ा चम्मच":
+		return "tbsp"
+	case "tsp", "teaspoon", "teaspoons", "छोटा चम्मच", "चम्मच":
+		return "tsp"
+	case "g", "gram", "grams", "ग्राम":
+		return "g"
+	case "ml":
+		return "ml"
+	case "clove", "cloves":
+		return "clove"
+	case "inch":
+		return "inch"
+	case "pinch":
+		return "pinch"
+	case "leaves":
+		return "leaves"
+	default:
+		return "piece"
+	}
+}
+
+func matchIngredient(raw string, ingredients []model.Ingredient) (model.Ingredient, bool) {
+	norm := search.Normalise(raw)
+	if norm == "" {
+		return model.Ingredient{}, false
+	}
+	bestScore := 0
+	var best model.Ingredient
+	for _, ing := range ingredients {
+		candidates := append([]string{ing.ID, ing.Name.EN, ing.Name.HI}, ing.Aliases...)
+		for _, c := range candidates {
+			cn := search.Normalise(c)
+			if cn == "" {
+				continue
+			}
+			score := 0
+			if norm == cn {
+				score = 100 + len(cn)
+			} else if len(cn) >= 3 && strings.Contains(norm, cn) {
+				score = 50 + len(cn)
+			} else if len(norm) >= 3 && strings.Contains(cn, norm) {
+				score = 20 + len(norm)
+			}
+			if score > bestScore {
+				bestScore = score
+				best = ing
+			}
+		}
+	}
+	return best, bestScore >= 20
+}
+
+func (p *Pipeline) parseDeterministic(rawText string, req Request) (model.Recipe, []model.ImportFlag) {
+	lines := strings.Split(strings.ReplaceAll(rawText, "\r\n", "\n"), "\n")
+	ings := p.store.Ingredients()
+
+	var titleRaw string
+	servings := 2
+	section := "unknown"
+	var ingLines []string
+	var stepLines []string
+
+	for _, line := range lines {
+		l := strings.TrimSpace(line)
+		if l == "" {
+			continue
+		}
+		lower := strings.ToLower(l)
+		if m := servingsRe.FindStringSubmatch(l); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 && n <= 20 {
+				servings = n
+			}
+			if strings.HasPrefix(lower, "serv") {
+				continue
+			}
+		}
+		if strings.HasPrefix(lower, "ingredient") || strings.Contains(l, "सामग्री") {
+			section = "ing"
+			continue
+		}
+		if strings.HasPrefix(lower, "step") || strings.HasPrefix(lower, "method") || strings.HasPrefix(lower, "instruction") || strings.Contains(l, "विधि") {
+			section = "step"
+			continue
+		}
+		if titleRaw == "" {
+			titleRaw = listNumRe.ReplaceAllString(l, "")
+			continue
+		}
+		switch section {
+		case "ing":
+			ingLines = append(ingLines, listNumRe.ReplaceAllString(l, ""))
+		case "step":
+			stepLines = append(stepLines, listNumRe.ReplaceAllString(l, ""))
+		default:
+			if qtyUnitRe.MatchString(listNumRe.ReplaceAllString(l, "")) || strings.Contains(lower, "to taste") || strings.Contains(lower, "some ") {
+				ingLines = append(ingLines, listNumRe.ReplaceAllString(l, ""))
+			} else {
+				stepLines = append(stepLines, listNumRe.ReplaceAllString(l, ""))
+			}
+		}
+	}
+
+	if titleRaw == "" {
+		titleRaw = "Home-style Recipe"
+	}
+
+	var items []model.RecipeItem
+	var flags []model.ImportFlag
+	for idx, rawLine := range ingLines {
+		lower := strings.ToLower(rawLine)
+		var qty float64 = 1
+		unit := "tsp"
+		namePart := rawLine
+		flagged := false
+		flagReason := ""
+		toTaste := false
+
+		if strings.Contains(lower, "some oil") || strings.Contains(lower, "oil as needed") || strings.Contains(rawLine, "थोड़ा तेल") {
+			qty = 2
+			unit = "tbsp"
+			namePart = "oil"
+			flagged = true
+			flagReason = fmt.Sprintf("'%s' read as 2 tbsp oil — tap to adjust.", rawLine)
+		} else if strings.Contains(lower, "some ghee") || strings.Contains(lower, "ghee as needed") {
+			qty = 1
+			unit = "tbsp"
+			namePart = "ghee"
+			flagged = true
+			flagReason = fmt.Sprintf("'%s' read as 1 tbsp ghee — tap to adjust.", rawLine)
+		} else if strings.Contains(lower, "salt to taste") || strings.Contains(rawLine, "नमक स्वादानुसार") {
+			qty = 1
+			unit = "tsp"
+			namePart = "salt"
+			toTaste = true
+			flagged = true
+			flagReason = fmt.Sprintf("'%s' set to default 1 tsp salt so sodium is counted.", rawLine)
+		} else if strings.Contains(lower, "a pinch") || strings.Contains(lower, "pinch of") || strings.Contains(rawLine, "चुटकी") {
+			qty = 1
+			unit = "pinch"
+			namePart = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(lower, "a pinch of", ""), "pinch of", ""))
+			flagged = true
+			flagReason = fmt.Sprintf("'%s' read as 1 pinch (0.3 g).", rawLine)
+		} else if m := qtyUnitRe.FindStringSubmatch(rawLine); m != nil {
+			qty = parseFraction(m[1])
+			if qty <= 0 {
+				qty = 1
+			}
+			if m[2] != "" {
+				unit = normaliseUnit(m[2])
+			} else {
+				unit = "piece"
+			}
+			namePart = strings.TrimSpace(m[3])
+		} else {
+			flagged = true
+			flagReason = fmt.Sprintf("Couldn't find an exact quantity in '%s'; defaulted to 1 tsp.", rawLine)
+		}
+
+		// Strip parenthetical or comma prep notes for matching
+		matchTarget := strings.Split(strings.Split(namePart, ",")[0], "(")[0]
+		matched, ok := matchIngredient(matchTarget, ings)
+		ingID := ""
+		if ok {
+			ingID = matched.ID
+		} else {
+			ingID = "unmatched-" + search.Normalise(matchTarget)
+			flagged = true
+			flagReason = fmt.Sprintf("'%s' is not yet in the ingredient master list — nutrition checks will mark it pending.", rawLine)
+		}
+
+		item := model.RecipeItem{
+			Ing:     ingID,
+			RawName: rawLine,
+			Qty:     qty,
+			Unit:    unit,
+			ToTaste: toTaste,
+			Flagged: flagged,
+		}
+		items = append(items, item)
+
+		if flagged {
+			flags = append(flags, model.ImportFlag{
+				Field:       fmt.Sprintf("groups.0.items.%d", idx),
+				Original:    rawLine,
+				Interpreted: fmt.Sprintf("%g %s %s", qty, unit, namePart),
+				Reason:      flagReason,
+				Severity:    "warn",
+			})
+		}
+	}
+
+	// Build beginner-friendly steps with auto-detected timers, whistles, terms, cues & fixes.
+	glossary := p.store.Glossary()
+	var steps []model.Step
+	cookMin := 0
+	for i, s := range stepLines {
+		lower := strings.ToLower(s)
+		step := model.Step{
+			Text: model.T{
+				EN: s,
+				HI: autoTranslateHint(s),
+			},
+		}
+		if m := timerMinRe.FindStringSubmatch(s); m != nil {
+			if mins, err := strconv.Atoi(m[1]); err == nil && mins > 0 {
+				sec := mins * 60
+				step.TimerSec = &sec
+				cookMin += mins
+			}
+		} else if m := timerSecRe.FindStringSubmatch(s); m != nil {
+			if secs, err := strconv.Atoi(m[1]); err == nil && secs > 0 {
+				step.TimerSec = &secs
+			}
+		}
+		if m := whistleRe.FindStringSubmatch(s); m != nil {
+			if w, err := strconv.Atoi(m[1]); err == nil && w > 0 {
+				step.Whistles = &w
+				cookMin += w * 4
+			}
+		}
+		for _, g := range glossary {
+			if strings.Contains(lower, g.ID) {
+				step.Terms = append(step.Terms, g.ID)
+			}
+		}
+		switch {
+		case strings.Contains(lower, "onion"):
+			step.Look = &model.T{
+				EN: "Onions should turn soft and translucent (slightly glossy) at the edges.",
+				HI: "प्याज़ के किनारे नरम और हल्के पारदर्शी दिखने चाहिए।",
+			}
+			step.Fixes = []model.T{{
+				EN: "If onions brown too quickly, lower heat and add 1 tbsp water.",
+				HI: "अगर प्याज़ जल्दी भूरा होने लगे, तो आँच धीमी करें और 1 बड़ा चम्मच पानी डालें।",
+			}}
+		case strings.Contains(lower, "tomato"):
+			step.Look = &model.T{
+				EN: "Tomatoes soften into a thick masala with a little oil glistening at the edges.",
+				HI: "टमाटर गलकर गाढ़ा मसाला बन जाएँगे और किनारों पर हल्का तेल दिखेगा।",
+			}
+			step.Fixes = []model.T{{
+				EN: "If sticking to the pan, splash 2 tbsp warm water and scrape the bottom.",
+				HI: "अगर पैन में चिपक रहा हो, तो 2 बड़े चम्मच गरम पानी डालकर तले से छुड़ाएँ।",
+			}}
+		case strings.Contains(lower, "boil") || strings.Contains(lower, "simmer"):
+			step.Look = &model.T{
+				EN: "Gentle bubbles rising steadily across the surface without boiling over.",
+				HI: "सतह पर धीरे-धीरे छोटे बुलबुले उठते रहें, उबाल बाहर न आए।",
+			}
+		case strings.Contains(lower, "splutter") || strings.Contains(lower, "cumin") || strings.Contains(lower, "jeera") || strings.Contains(lower, "mustard"):
+			step.Look = &model.T{
+				EN: "Seeds pop gently and smell aromatic — golden, never dark black.",
+				HI: "बीज हल्के चटकें और खुशबू आने लगे — सुनहरे हों, काले न हों।",
+			}
+		}
+		if strings.Contains(lower, "pressure cooker") || step.Whistles != nil {
+			step.Safety = &model.T{
+				EN: "Wait until all pressure releases naturally before opening the cooker lid.",
+				HI: "ढक्कन खोलने से पहले कुकर का प्रेशर अपने आप पूरा निकलने दें।",
+			}
+		}
+		if i == 0 && len(steps) == 0 && step.Look == nil {
+			step.Look = &model.T{
+				EN: "Everything should be prepped and warmed gently before spices go in.",
+				HI: "मसाले डालने से पहले बर्तन और तेल हल्के गरम होने चाहिए।",
+			}
+		}
+		steps = append(steps, step)
+	}
+
+	if len(steps) == 0 {
+		steps = []model.Step{{
+			Text: model.T{EN: "Combine ingredients and cook on medium heat until aromatic.", HI: "सामग्री मिलाकर मध्यम आँच पर खुशबू आने तक पकाएँ।"},
+		}}
+	}
+	if cookMin < 5 {
+		cookMin = 15
+	}
+
+	titleHI := translateTitleSimple(titleRaw)
+	recipe := model.Recipe{
+		Slug: "",
+		Title: model.T{
+			EN: titleRaw,
+			HI: titleHI,
+		},
+		Description: model.T{
+			EN: fmt.Sprintf("Home-style %s prepared step by step with calculated nutrition per person.", titleRaw),
+			HI: fmt.Sprintf("घर जैसा %s — आसान स्टेप्स और प्रति व्यक्ति पोषण जानकारी के साथ।", titleHI),
+		},
+		Region: model.T{
+			EN: "Indian Home Cooking",
+			HI: "भारतीय घरेलू रसोई",
+		},
+		Meal:         inferMeals(titleRaw),
+		Difficulty:   1,
+		PrepMin:      10,
+		CookMin:      cookMin,
+		BaseServings: servings,
+		Author:       req.AuthorName,
+		Art:          inferArt(titleRaw),
+		Utensils: []model.T{
+			{EN: "Kadhai or medium pan", HI: "कड़ाही या मध्यम पैन"},
+			{EN: "Measuring spoons and katori", HI: "नापने वाले चम्मच और कटोरी"},
+		},
+		BeforeYouStart: []model.T{
+			{EN: "Measure and keep all ingredients within reach before turning on the stove.", HI: "गैस जलाने से पहले सभी सामग्री नापकर पास रख लें।"},
+			{EN: "Chop fresh vegetables evenly so they cook at the same pace.", HI: "सब्ज़ियाँ एक जैसी काटें ताकि बराबर पकें।"},
+		},
+		Groups: []model.IngredientGroup{
+			{
+				Name:  model.T{EN: "Main ingredients", HI: "मुख्य सामग्री"},
+				Items: items,
+			},
+		},
+		Steps:    steps,
+		Tags:     []string{"community", "imported"},
+		Keywords: []string{strings.ToLower(titleRaw)},
+	}
+	return recipe, flags
+}
+
+func translateTitleSimple(en string) string {
+	lower := strings.ToLower(en)
+	repl := [][2]string{
+		{"dal tadka", "दाल तड़का"},
+		{"rajma", "राजमा"},
+		{"chana", "चना"},
+		{"paneer", "पनीर"},
+		{"bhurji", "भुर्जी"},
+		{"poha", "पोहा"},
+		{"chicken", "चिकन"},
+		{"curry", "करी"},
+		{"rice", "चावल"},
+		{"khichdi", "खिचड़ी"},
+		{"omelette", "ऑमलेट"},
+		{"masala", "मसाला"},
+		{"aloo", "आलू"},
+		{"dal", "दाल"},
+	}
+	out := en
+	changed := false
+	for _, pair := range repl {
+		if strings.Contains(lower, pair[0]) {
+			out = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(pair[0])).ReplaceAllString(out, pair[1])
+			changed = true
+		}
+	}
+	if !changed {
+		return en + " (हिंदी अनुवाद जाँच के लिए)"
+	}
+	return out
+}
+
+func autoTranslateHint(en string) string {
+	if strings.ContainsAny(en, "\u0900\u097f") {
+		return en
+	}
+	return "ऑटो-अनुवाद: " + en
+}
+
+func inferMeals(title string) []string {
+	l := strings.ToLower(title)
+	if strings.Contains(l, "poha") || strings.Contains(l, "upma") || strings.Contains(l, "omelette") || strings.Contains(l, "paratha") {
+		return []string{"breakfast"}
+	}
+	return []string{"lunch", "dinner"}
+}
+
+func inferArt(title string) model.DishArt {
+	l := strings.ToLower(title)
+	switch {
+	case strings.Contains(l, "dal") || strings.Contains(l, "khichdi"):
+		return model.DishArt{Kind: "bowl", Color: "#e3a018", Accent: "#b33a2b"}
+	case strings.Contains(l, "rajma") || strings.Contains(l, "chicken"):
+		return model.DishArt{Kind: "bowl", Color: "#a13a26", Accent: "#e3a018"}
+	case strings.Contains(l, "poha") || strings.Contains(l, "rice"):
+		return model.DishArt{Kind: "plate", Color: "#f0c14b", Accent: "#3e7b3a"}
+	case strings.Contains(l, "omelette") || strings.Contains(l, "bhurji"):
+		return model.DishArt{Kind: "pan", Color: "#f5d76e", Accent: "#b33a2b"}
+	default:
+		return model.DishArt{Kind: "bowl", Color: "#d89c3a", Accent: "#3e7b3a"}
+	}
+}
+
+// checkSafety applies deterministic food-safety rules from the product spec.
+func checkSafety(r model.Recipe, rawText string) []model.SafetyWarning {
+	var warnings []model.SafetyWarning
+	combined := strings.ToLower(rawText + " " + r.Title.EN)
+	for _, s := range r.Steps {
+		combined += " " + strings.ToLower(s.Text.EN)
+	}
+	ingIDs := make(map[string]bool)
+	for _, g := range r.Groups {
+		for _, it := range g.Items {
+			ingIDs[it.Ing] = true
+		}
+	}
+
+	if ingIDs["chicken"] || strings.Contains(combined, "chicken") {
+		warnings = append(warnings, model.SafetyWarning{
+			Code: "COOK_POULTRY_THROUGH",
+			Message: model.T{
+				EN: "Chicken must be cooked completely through (no pink inside; 74°C internal temperature).",
+				HI: "चिकन अंदर तक पूरी तरह पका होना चाहिए (अंदर गुलाबी न रहे)।",
+			},
+		})
+	}
+	if ingIDs["egg"] || strings.Contains(combined, "egg") {
+		warnings = append(warnings, model.SafetyWarning{
+			Code: "COOK_EGG_THROUGH",
+			Message: model.T{
+				EN: "Cook eggs until both white and yolk are fully set for beginner food safety.",
+				HI: "सुरक्षा के लिए अंडे की सफ़ेदी और जर्दी पूरी तरह जमने तक पकाएँ।",
+			},
+		})
+	}
+	if ingIDs["rajma"] || strings.Contains(combined, "rajma") || strings.Contains(combined, "kidney bean") {
+		warnings = append(warnings, model.SafetyWarning{
+			Code: "BOIL_RAJMA_HARD",
+			Message: model.T{
+				EN: "Rajma must be soaked and boiled hard for at least 10 minutes (or pressure cooked) to destroy natural toxins.",
+				HI: "राजमा को भिगोकर कम से कम 10 मिनट तेज़ उबालें या प्रेशर कुकर में पकाएँ ताकि प्राकृतिक टॉक्सिन खत्म हों।",
+			},
+		})
+	}
+	if strings.Contains(combined, "pressure cooker") || strings.Contains(combined, "whistle") {
+		warnings = append(warnings, model.SafetyWarning{
+			Code: "PRESSURE_COOKER_RELEASE",
+			Message: model.T{
+				EN: "Never force open a pressure cooker. Wait until all steam pressure drops naturally.",
+				HI: "प्रेशर कुकर ज़बरदस्ती न खोलें। भाप का प्रेशर अपने आप पूरा खत्म होने दें।",
+			},
+		})
+	}
+	if strings.Contains(combined, "deep fry") || strings.Contains(combined, "deep-fry") {
+		warnings = append(warnings, model.SafetyWarning{
+			Code: "DEEP_FRY_CAUTION",
+			Message: model.T{
+				EN: "Deep-frying warning: keep pan handle turned inward and never add wet food or water to hot oil.",
+				HI: "डीप-फ्राई चेतावनी: कड़ाही का हैंडल अंदर रखें और गरम तेल में गीली चीज़ या पानी कभी न डालें।",
+			},
+		})
+	}
+	if ingIDs["honey"] || strings.Contains(combined, "honey") {
+		warnings = append(warnings, model.SafetyWarning{
+			Code: "NO_HONEY_INFANTS",
+			Message: model.T{
+				EN: "Food safety: do not give honey to infants under 1 year old.",
+				HI: "सुरक्षा चेतावनी: 1 साल से कम उम्र के शिशुओं को शहद न दें।",
+			},
+		})
+	}
+	return warnings
+}
+
+// findDuplicates compares imported title + main ingredients against published recipes.
+func findDuplicates(r model.Recipe, existing []model.EnrichedRecipe, ingMap map[string]model.Ingredient) []model.DuplicateMatch {
+	var matches []model.DuplicateMatch
+	titleNorm := search.Normalise(r.Title.EN)
+	main := search.MainIngredients(r, ingMap)
+	mainSet := make(map[string]bool, len(main))
+	for _, id := range main {
+		mainSet[id] = true
+	}
+
+	for _, ex := range existing {
+		exTitleNorm := search.Normalise(ex.Title.EN)
+		titleMatch := titleNorm != "" && (strings.Contains(exTitleNorm, titleNorm) || strings.Contains(titleNorm, exTitleNorm))
+		exMain := search.MainIngredients(ex.Recipe, ingMap)
+		overlap := 0
+		for _, id := range exMain {
+			if mainSet[id] {
+				overlap++
+			}
+		}
+		denom := len(exMain)
+		if len(main) > denom {
+			denom = len(main)
+		}
+		ingSim := 0.0
+		if denom > 0 {
+			ingSim = float64(overlap) / float64(denom)
+		}
+		sim := ingSim
+		if titleMatch {
+			sim = 0.6 + 0.4*ingSim
+		}
+		if sim >= 0.5 {
+			matches = append(matches, model.DuplicateMatch{
+				Slug:       ex.Slug,
+				Title:      ex.Title,
+				Author:     ex.Author,
+				Similarity: float64(int(sim*100)) / 100,
+			})
+		}
+	}
+	return matches
+}
+
+const samplePastedRecipe = `Quick Dal Tadka
+Serves 4
+Ingredients:
+- 1 cup toor dal
+- 1 medium onion, chopped
+- 2 medium tomatoes, chopped
+- some oil
+- salt to taste
+- 1 tsp jeera
+- 1/2 tsp turmeric
+Steps:
+1. Wash dal and pressure cook for 3 whistles with turmeric and water.
+2. Heat oil in a pan and let jeera splutter.
+3. Add onion and saute until soft, about 4 min.
+4. Add tomatoes and cook 5 min until soft.
+5. Pour tadka over dal and simmer 5 min.`
+
+const sampleHindiPhotoRecipe = `घर जैसा राजमा मसाला
+Serves 4
+Ingredients:
+- 1 cup rajma
+- 2 medium onions
+- 2 medium tomatoes
+- some oil
+- salt to taste
+- 1 tsp jeera
+Steps:
+1. Soak rajma overnight and boil hard for 10 min before pressure cooking for 5 whistles.
+2. Heat oil, add jeera and let it splutter.
+3. Cook onions until translucent, 4 min.
+4. Add tomatoes and simmer until oil separates, 6 min.`
+
+const sampleWebsiteRecipe = `Easy Paneer Bhurji
+Serves 2
+Ingredients:
+- 200 g paneer
+- 1 medium onion
+- 1 medium tomato
+- 1 tsp jeera
+- some oil
+- salt to taste
+Steps:
+1. Heat oil in a pan and splutter jeera.
+2. Cook onion until soft, 3 min.
+3. Add tomato and cook 4 min.
+4. Add crumbled paneer and cook 3 min.`
+
+const sampleVideoRecipe = `5-Minute Masala Omelette
+Serves 1
+Ingredients:
+- 2 eggs
+- 1 medium onion
+- 1 green chilli
+- some oil
+- salt to taste
+Steps:
+1. Whisk eggs with chopped onion, chilli and salt.
+2. Heat oil in a pan on medium heat.
+3. Pour mixture and cook 3 min until fully set.`

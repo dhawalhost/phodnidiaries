@@ -1,0 +1,561 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io/fs"
+	"math"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/dhawalhost/phodnidiaries/internal/importer"
+	"github.com/dhawalhost/phodnidiaries/internal/model"
+	"github.com/dhawalhost/phodnidiaries/internal/nutrition"
+	"github.com/dhawalhost/phodnidiaries/internal/search"
+	"github.com/dhawalhost/phodnidiaries/internal/store"
+)
+
+// Server wires HTTP API endpoints, SSR SEO injection, and embedded SPA assets.
+type Server struct {
+	store    *store.Store
+	pipeline *importer.Pipeline
+	distFS   fs.FS
+	mux      *http.ServeMux
+}
+
+// New creates a new HTTP server handler.
+func New(s *store.Store, p *importer.Pipeline, distFS fs.FS) *Server {
+	srv := &Server{
+		store:    s,
+		pipeline: p,
+		distFS:   distFS,
+		mux:      http.NewServeMux(),
+	}
+	srv.routes()
+	return srv
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}
+
+func (s *Server) routes() {
+	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/bootstrap", s.handleBootstrap)
+	s.mux.HandleFunc("GET /api/recipes", s.handleListRecipes)
+	s.mux.HandleFunc("GET /api/recipes/{slug}", s.handleGetRecipe)
+	s.mux.HandleFunc("GET /api/search", s.handleSearch)
+	s.mux.HandleFunc("GET /api/suggestions", s.handleSuggestions)
+
+	s.mux.HandleFunc("POST /api/imports", s.handleStartImport)
+	s.mux.HandleFunc("GET /api/imports/{id}", s.handleGetImport)
+
+	s.mux.HandleFunc("GET /api/submissions", s.handleListSubmissions)
+	s.mux.HandleFunc("POST /api/submissions", s.handleCreateSubmission)
+
+	s.mux.HandleFunc("POST /api/recipes/{slug}/rate", s.handleRateRecipe)
+
+	s.mux.HandleFunc("GET /api/edits", s.handleListEdits)
+	s.mux.HandleFunc("POST /api/recipes/{slug}/edits", s.handleCreateEdit)
+	s.mux.HandleFunc("POST /api/edits/{id}/resolve", s.handleResolveEdit)
+	s.mux.HandleFunc("POST /api/edits/{id}/expire", s.handleExpireEdit)
+
+	s.mux.HandleFunc("GET /api/reports", s.handleListReports)
+	s.mux.HandleFunc("POST /api/recipes/{slug}/report", s.handleCreateReport)
+	s.mux.HandleFunc("POST /api/reports/{id}/resolve", s.handleResolveReport)
+
+	s.mux.HandleFunc("GET /api/moderation/queue", s.handleModerationQueue)
+	s.mux.HandleFunc("POST /api/moderation/submissions/{id}", s.handleModerateSubmission)
+
+	s.mux.HandleFunc("/", s.handleSPA)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func decodeJSON(r *http.Request, dst any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	return dec.Decode(dst)
+}
+
+func parseLang(v string) model.Lang {
+	if v == "hi" {
+		return model.LangHI
+	}
+	return model.LangEN
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {
+	ok, provider := s.pipeline.LLMConfigured()
+	writeJSON(w, http.StatusOK, model.BootstrapPayload{
+		Recipes:       s.store.ListPublishedRecipes(false),
+		Ingredients:   s.store.Ingredients(),
+		Glossary:      s.store.Glossary(),
+		MLPer:         nutrition.MLPer,
+		DailyRef:      nutrition.DailyRef,
+		HighProteinG:  nutrition.HighProteinG,
+		LLMConfigured: ok,
+		LLMProvider:   provider,
+	})
+}
+
+func (s *Server) handleListRecipes(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.ListPublishedRecipes(false))
+}
+
+func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	rec, ok := s.store.GetRecipe(slug, false)
+	if !ok {
+		writeError(w, http.StatusNotFound, "recipe not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"recipe":  rec,
+		"ratings": s.store.ListRatings(slug),
+	})
+}
+
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	recipes := s.store.ListPublishedRecipes(false)
+	ingMap := s.store.IngredientMap()
+
+	var chips []string
+	if raw := strings.TrimSpace(q.Get("f")); raw != "" {
+		for _, c := range strings.Split(raw, ",") {
+			if c = strings.TrimSpace(c); c != "" {
+				chips = append(chips, c)
+			}
+		}
+	}
+	maxMin, _ := strconv.Atoi(q.Get("maxMin"))
+	difficulty, _ := strconv.Atoi(q.Get("difficulty"))
+	maxKcal, _ := strconv.ParseFloat(q.Get("maxKcal"), 64)
+	minProtein, _ := strconv.ParseFloat(q.Get("minProtein"), 64)
+
+	filtered := search.FilterRecipes(recipes, search.FilterParams{
+		Chips:      chips,
+		MaxMin:     maxMin,
+		Difficulty: difficulty,
+		Region:     q.Get("region"),
+		MaxKcal:    maxKcal,
+		MinProtein: minProtein,
+	})
+
+	if q.Get("mode") == "kitchen" {
+		var have []string
+		if raw := strings.TrimSpace(q.Get("have")); raw != "" {
+			for _, h := range strings.Split(raw, ",") {
+				if h = strings.TrimSpace(h); h != "" {
+					have = append(have, h)
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"matches": search.KitchenMatches(filtered, ingMap, have),
+		})
+		return
+	}
+
+	results := search.SearchRecipes(filtered, ingMap, q.Get("q"))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"results": results,
+	})
+}
+
+func (s *Server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	lang := parseLang(r.URL.Query().Get("lang"))
+	items := search.Suggestions(s.store.ListPublishedRecipes(false), s.store.IngredientMap(), q, lang)
+	writeJSON(w, http.StatusOK, map[string]any{"suggestions": items})
+}
+
+func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
+	var req importer.Request
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	job := s.pipeline.Start(req)
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+func (s *Server) handleGetImport(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	job, ok := s.store.GetImportJob(id)
+	if !ok {
+		writeError(w, http.StatusNotFound, "import job not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, job)
+}
+
+func (s *Server) handleListSubmissions(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.ListSubmissions())
+}
+
+func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Recipe         model.Recipe           `json:"recipe"`
+		AuthorID       string                 `json:"authorId"`
+		AuthorName     string                 `json:"authorName"`
+		SafetyWarnings []model.SafetyWarning  `json:"safetyWarnings"`
+		Duplicates     []model.DuplicateMatch `json:"duplicates"`
+		Flags          []model.ImportFlag     `json:"flags"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid submission body")
+		return
+	}
+	if strings.TrimSpace(req.Recipe.Title.EN) == "" {
+		writeError(w, http.StatusBadRequest, "recipe title is required")
+		return
+	}
+	sub := s.store.CreateSubmission(model.Submission{
+		Recipe:         req.Recipe,
+		AuthorID:       req.AuthorID,
+		AuthorName:     req.AuthorName,
+		Status:         "in_review",
+		SafetyWarnings: req.SafetyWarnings,
+		Duplicates:     req.Duplicates,
+		Flags:          req.Flags,
+	})
+	writeJSON(w, http.StatusCreated, sub)
+}
+
+func (s *Server) handleRateRecipe(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	var req struct {
+		UserID   string `json:"userId"`
+		UserName string `json:"userName"`
+		Stars    int    `json:"stars"`
+		Note     string `json:"note"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid rating body")
+		return
+	}
+	updated, err := s.store.AddRating(slug, req.UserID, req.UserName, req.Stars, req.Note)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "recipe not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"recipe":  updated,
+		"ratings": s.store.ListRatings(slug),
+	})
+}
+
+func (s *Server) handleListEdits(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.ListEditSuggestions())
+}
+
+func (s *Server) handleCreateEdit(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	var req struct {
+		ProposerID   string             `json:"proposerId"`
+		ProposerName string             `json:"proposerName"`
+		Reason       string             `json:"reason"`
+		After        model.EditSnapshot `json:"after"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid edit suggestion body")
+		return
+	}
+	if strings.TrimSpace(req.Reason) == "" {
+		writeError(w, http.StatusBadRequest, "reason is required")
+		return
+	}
+	edit, err := s.store.CreateEditSuggestion(slug, req.ProposerID, req.ProposerName, req.Reason, req.After)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "recipe not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, edit)
+}
+
+func (s *Server) handleResolveEdit(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Action       string `json:"action"` // approve | reject
+		ResolverName string `json:"resolverName"`
+		Note         string `json:"note"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid resolve body")
+		return
+	}
+	edit, err := s.store.ResolveEditSuggestion(id, req.Action, req.ResolverName, req.Note)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "edit suggestion not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, edit)
+}
+
+func (s *Server) handleExpireEdit(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	edit, err := s.store.SimulateExpireEdit(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "edit suggestion not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, edit)
+}
+
+func (s *Server) handleListReports(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.ListReports())
+}
+
+func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	var req struct {
+		ReporterID   string `json:"reporterId"`
+		ReporterName string `json:"reporterName"`
+		Reason       string `json:"reason"`
+		Details      string `json:"details"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid report body")
+		return
+	}
+	if req.Reason == "" {
+		writeError(w, http.StatusBadRequest, "reason is required")
+		return
+	}
+	if req.ReporterID == "" {
+		req.ReporterID = "anon"
+	}
+	rep, autoHidden, err := s.store.CreateReport(slug, req.ReporterID, req.ReporterName, req.Reason, req.Details)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "recipe not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"report":     rep,
+		"autoHidden": autoHidden,
+	})
+}
+
+func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Action string `json:"action"` // dismiss | hide
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid report resolve body")
+		return
+	}
+	rep, err := s.store.ResolveReport(id, req.Action)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "report not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
+func (s *Server) handleModerationQueue(w http.ResponseWriter, _ *http.Request) {
+	var pendingSubs []model.Submission
+	for _, sub := range s.store.ListSubmissions() {
+		if sub.Status == "in_review" {
+			pendingSubs = append(pendingSubs, sub)
+		}
+	}
+	var escalatedEdits []model.EditSuggestion
+	for _, e := range s.store.ListEditSuggestions() {
+		if e.Status == "escalated" || e.Status == "pending" {
+			escalatedEdits = append(escalatedEdits, e)
+		}
+	}
+	var openReports []model.Report
+	for _, rep := range s.store.ListReports() {
+		if rep.Status == "open" {
+			openReports = append(openReports, rep)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"submissions": pendingSubs,
+		"edits":       escalatedEdits,
+		"reports":     openReports,
+		"allRecipes":  s.store.ListPublishedRecipes(true),
+	})
+}
+
+func (s *Server) handleModerateSubmission(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Action  string `json:"action"` // publish | needs_changes | reject
+		Note    string `json:"note"`
+		ModName string `json:"modName"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid moderation body")
+		return
+	}
+	if req.ModName == "" {
+		req.ModName = "Moderator"
+	}
+	sub, err := s.store.ModerateSubmission(id, req.Action, req.Note, req.ModName)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "submission not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, sub)
+}
+
+func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
+	cleanPath := path.Clean("/" + r.URL.Path)
+
+	// Redirect bare root to /en
+	if cleanPath == "/" {
+		http.Redirect(w, r, "/en", http.StatusTemporaryRedirect)
+		return
+	}
+
+	// Serve static assets directly if they exist in distFS.
+	rel := strings.TrimPrefix(cleanPath, "/")
+	if rel != "" && !strings.HasSuffix(cleanPath, "/") {
+		if info, err := fs.Stat(s.distFS, rel); err == nil && !info.IsDir() {
+			http.FileServer(http.FS(s.distFS)).ServeHTTP(w, r)
+			return
+		}
+	}
+
+	rawHTML, err := fs.ReadFile(s.distFS, "index.html")
+	if err != nil {
+		http.Error(w, "frontend bundle missing", http.StatusInternalServerError)
+		return
+	}
+	page := string(rawHTML)
+
+	lang := model.LangEN
+	parts := strings.Split(strings.Trim(cleanPath, "/"), "/")
+	if len(parts) > 0 && parts[0] == "hi" {
+		lang = model.LangHI
+	}
+	page = strings.Replace(page, `<html lang="en">`, fmt.Sprintf(`<html lang="%s">`, lang), 1)
+
+	title := "Phodni Diaries"
+	desc := "Cook it right the first time — Indian home cooking with nutrition per person, scaling, and cook mode."
+	if lang == model.LangHI {
+		title = "फोडणी डायरीज़"
+		desc = "पहली बार में ही सही बनाएँ — प्रति व्यक्ति पोषण और कुक मोड के साथ भारतीय घरेलू रेसिपी।"
+	}
+	var headInject strings.Builder
+
+	// SSR SEO & schema.org Recipe JSON-LD injection for /{lang}/recipe/{slug}[/cook]
+	if len(parts) >= 3 && (parts[0] == "en" || parts[0] == "hi") && parts[1] == "recipe" {
+		slug := parts[2]
+		rec, ok := s.store.GetRecipe(slug, false)
+		if !ok {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(page))
+			return
+		}
+		title = rec.Title.Get(lang) + " · " + title
+		desc = rec.Description.Get(lang)
+
+		ingMap := s.store.IngredientMap()
+		var recipeIngs []string
+		for _, g := range rec.Groups {
+			for _, it := range g.Items {
+				if ing, exists := ingMap[it.Ing]; exists {
+					amt := nutrition.DisplayAmount(it, ing, 1, lang).Text
+					recipeIngs = append(recipeIngs, amt+" "+ing.Name.Get(lang))
+				} else {
+					recipeIngs = append(recipeIngs, fmt.Sprintf("%g %s %s", it.Qty, it.Unit, it.RawName))
+				}
+			}
+		}
+		var stepsLD []map[string]string
+		for _, st := range rec.Steps {
+			stepsLD = append(stepsLD, map[string]string{
+				"@type": "HowToStep",
+				"text":  st.Text.Get(lang),
+			})
+		}
+		per := rec.Nutrition.PerServing
+		jsonLD := map[string]any{
+			"@context":       "https://schema.org",
+			"@type":          "Recipe",
+			"name":           rec.Title.Get(lang),
+			"description":    rec.Description.Get(lang),
+			"author":         map[string]string{"@type": "Person", "name": rec.Author},
+			"prepTime":       fmt.Sprintf("PT%dM", rec.PrepMin),
+			"cookTime":       fmt.Sprintf("PT%dM", rec.CookMin),
+			"totalTime":      fmt.Sprintf("PT%dM", rec.PrepMin+rec.CookMin),
+			"recipeYield":    strconv.Itoa(rec.BaseServings),
+			"recipeCuisine":  rec.Region.EN,
+			"inLanguage":     string(lang),
+			"recipeIngredient":   recipeIngs,
+			"recipeInstructions": stepsLD,
+			"nutrition": map[string]string{
+				"@type":               "NutritionInformation",
+				"calories":            fmt.Sprintf("%d calories", int(math.Round(per.Kcal))),
+				"proteinContent":      fmt.Sprintf("%d g", int(math.Round(per.Protein))),
+				"carbohydrateContent": fmt.Sprintf("%d g", int(math.Round(per.Carbs))),
+				"fatContent":          fmt.Sprintf("%d g", int(math.Round(per.Fat))),
+			},
+		}
+		if ldBytes, err := json.Marshal(jsonLD); err == nil {
+			headInject.WriteString(`<script type="application/ld+json">` + string(ldBytes) + `</script>`)
+		}
+		headInject.WriteString(fmt.Sprintf(`<link rel="alternate" hreflang="en" href="/en/recipe/%s" />`, html.EscapeString(slug)))
+		headInject.WriteString(fmt.Sprintf(`<link rel="alternate" hreflang="hi" href="/hi/recipe/%s" />`, html.EscapeString(slug)))
+		if recBytes, err := json.Marshal(rec); err == nil {
+			headInject.WriteString(`<script>window.__INITIAL_RECIPE__=` + string(recBytes) + `;</script>`)
+		}
+	} else {
+		headInject.WriteString(`<link rel="alternate" hreflang="en" href="/en" /><link rel="alternate" hreflang="hi" href="/hi" />`)
+	}
+
+	page = strings.Replace(page, "<title>Phodni Diaries</title>", "<title>"+html.EscapeString(title)+"</title>", 1)
+	page = strings.Replace(page, `content="Phodni Diaries description"`, `content="`+html.EscapeString(desc)+`"`, 1)
+	page = strings.Replace(page, "</head>", headInject.String()+"</head>", 1)
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(page))
+}

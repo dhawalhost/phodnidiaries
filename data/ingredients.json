@@ -1,0 +1,1559 @@
+[
+  {
+    "id": "toor-dal",
+    "name": {
+      "en": "Toor dal (split pigeon peas)",
+      "hi": "तूर दाल (अरहर)"
+    },
+    "aliases": [
+      "toor",
+      "tuvar",
+      "arhar",
+      "arhar dal",
+      "tur dal",
+      "pigeon pea",
+      "तुअर",
+      "अरहर"
+    ],
+    "group": "pulse",
+    "per100g": {
+      "kcal": 343,
+      "protein": 21.7,
+      "carbs": 62.8,
+      "fat": 1.5,
+      "satFat": 0.3,
+      "fibre": 15,
+      "sugar": 2,
+      "sodium": 17,
+      "iron": 5.2,
+      "calcium": 130,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.83
+  },
+  {
+    "id": "moong-dal",
+    "name": {
+      "en": "Yellow moong dal",
+      "hi": "पीली मूंग दाल"
+    },
+    "aliases": [
+      "moong",
+      "mung",
+      "mung dal",
+      "dhuli moong",
+      "मूंग"
+    ],
+    "group": "pulse",
+    "per100g": {
+      "kcal": 348,
+      "protein": 24.5,
+      "carbs": 59.9,
+      "fat": 1.2,
+      "satFat": 0.3,
+      "fibre": 9,
+      "sugar": 2,
+      "sodium": 15,
+      "iron": 3.9,
+      "calcium": 75,
+      "vitC": 0
+    },
+    "source": "Estimate",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.85
+  },
+  {
+    "id": "rajma",
+    "name": {
+      "en": "Rajma (red kidney beans), dried",
+      "hi": "राजमा (सूखा)"
+    },
+    "aliases": [
+      "kidney beans",
+      "rajmah",
+      "राजमा"
+    ],
+    "group": "pulse",
+    "per100g": {
+      "kcal": 333,
+      "protein": 23.6,
+      "carbs": 60,
+      "fat": 0.8,
+      "satFat": 0.1,
+      "fibre": 25,
+      "sugar": 2.2,
+      "sodium": 12,
+      "iron": 8.2,
+      "calcium": 143,
+      "vitC": 4.5
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.78
+  },
+  {
+    "id": "besan",
+    "name": {
+      "en": "Besan (gram flour)",
+      "hi": "बेसन"
+    },
+    "aliases": [
+      "gram flour",
+      "chickpea flour",
+      "besan atta",
+      "बेसन"
+    ],
+    "group": "pulse",
+    "per100g": {
+      "kcal": 387,
+      "protein": 22.4,
+      "carbs": 57.8,
+      "fat": 6.7,
+      "satFat": 0.7,
+      "fibre": 10.8,
+      "sugar": 10.9,
+      "sodium": 64,
+      "iron": 4.9,
+      "calcium": 45,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.38
+  },
+  {
+    "id": "basmati-rice",
+    "name": {
+      "en": "Basmati rice",
+      "hi": "बासमती चावल"
+    },
+    "aliases": [
+      "rice",
+      "chawal",
+      "chaawal",
+      "basmati",
+      "चावल"
+    ],
+    "group": "grain",
+    "per100g": {
+      "kcal": 360,
+      "protein": 7.5,
+      "carbs": 79,
+      "fat": 0.6,
+      "satFat": 0.2,
+      "fibre": 1.3,
+      "sugar": 0.1,
+      "sodium": 1,
+      "iron": 0.8,
+      "calcium": 10,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.79
+  },
+  {
+    "id": "cooked-rice",
+    "name": {
+      "en": "Cooked rice (leftover)",
+      "hi": "पके हुए चावल (बचे हुए)"
+    },
+    "aliases": [
+      "leftover rice",
+      "boiled rice",
+      "bhaat",
+      "bhat",
+      "भात"
+    ],
+    "group": "grain",
+    "per100g": {
+      "kcal": 130,
+      "protein": 2.7,
+      "carbs": 28.2,
+      "fat": 0.3,
+      "satFat": 0.1,
+      "fibre": 0.4,
+      "sugar": 0,
+      "sodium": 1,
+      "iron": 0.2,
+      "calcium": 10,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.66
+  },
+  {
+    "id": "poha",
+    "name": {
+      "en": "Poha (flattened rice), thick",
+      "hi": "पोहा (मोटा)"
+    },
+    "aliases": [
+      "pohe",
+      "aval",
+      "chivda",
+      "flattened rice",
+      "beaten rice",
+      "पोहे"
+    ],
+    "group": "grain",
+    "per100g": {
+      "kcal": 346,
+      "protein": 6.6,
+      "carbs": 77.3,
+      "fat": 1.2,
+      "satFat": 0.3,
+      "fibre": 2,
+      "sugar": 0.5,
+      "sodium": 5,
+      "iron": 4.5,
+      "calcium": 10,
+      "vitC": 0
+    },
+    "source": "Estimate",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.4
+  },
+  {
+    "id": "rava",
+    "name": {
+      "en": "Rava (semolina / sooji)",
+      "hi": "रवा (सूजी)"
+    },
+    "aliases": [
+      "sooji",
+      "suji",
+      "semolina",
+      "rawa",
+      "सूजी"
+    ],
+    "group": "grain",
+    "per100g": {
+      "kcal": 360,
+      "protein": 12.7,
+      "carbs": 72.8,
+      "fat": 1.1,
+      "satFat": 0.2,
+      "fibre": 3.9,
+      "sugar": 0,
+      "sodium": 1,
+      "iron": 1.2,
+      "calcium": 17,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [
+      "gluten"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 0.7
+  },
+  {
+    "id": "pasta",
+    "name": {
+      "en": "Pasta (penne), dry",
+      "hi": "पास्ता (पेने), सूखा"
+    },
+    "aliases": [
+      "penne",
+      "macaroni",
+      "पास्ता"
+    ],
+    "group": "grain",
+    "per100g": {
+      "kcal": 371,
+      "protein": 13,
+      "carbs": 74.7,
+      "fat": 1.5,
+      "satFat": 0.3,
+      "fibre": 3.2,
+      "sugar": 2.7,
+      "sodium": 6,
+      "iron": 1.3,
+      "calcium": 21,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [
+      "gluten"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 0.42
+  },
+  {
+    "id": "paneer",
+    "name": {
+      "en": "Paneer",
+      "hi": "पनीर"
+    },
+    "aliases": [
+      "cottage cheese",
+      "panir",
+      "पनीर"
+    ],
+    "group": "dairy",
+    "per100g": {
+      "kcal": 265,
+      "protein": 18.3,
+      "carbs": 1.2,
+      "fat": 20.8,
+      "satFat": 13,
+      "fibre": 0,
+      "sugar": 1.2,
+      "sodium": 22,
+      "iron": 0.4,
+      "calcium": 480,
+      "vitC": 0
+    },
+    "source": "IFCT 2017",
+    "flags": [
+      "dairy"
+    ],
+    "allergens": [
+      "dairy"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 0.55
+  },
+  {
+    "id": "curd",
+    "name": {
+      "en": "Curd (plain yogurt)",
+      "hi": "दही"
+    },
+    "aliases": [
+      "dahi",
+      "yogurt",
+      "yoghurt",
+      "दही"
+    ],
+    "group": "dairy",
+    "per100g": {
+      "kcal": 61,
+      "protein": 3.5,
+      "carbs": 4.7,
+      "fat": 3.3,
+      "satFat": 2.1,
+      "fibre": 0,
+      "sugar": 4.7,
+      "sodium": 46,
+      "iron": 0.1,
+      "calcium": 121,
+      "vitC": 0.5
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "dairy"
+    ],
+    "allergens": [
+      "dairy"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 1.03
+  },
+  {
+    "id": "milk",
+    "name": {
+      "en": "Milk (full cream)",
+      "hi": "दूध (फुल क्रीम)"
+    },
+    "aliases": [
+      "doodh",
+      "dudh",
+      "दूध"
+    ],
+    "group": "dairy",
+    "per100g": {
+      "kcal": 61,
+      "protein": 3.2,
+      "carbs": 4.8,
+      "fat": 3.3,
+      "satFat": 1.9,
+      "fibre": 0,
+      "sugar": 5.1,
+      "sodium": 43,
+      "iron": 0,
+      "calcium": 113,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "dairy"
+    ],
+    "allergens": [
+      "dairy"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 1.03
+  },
+  {
+    "id": "egg",
+    "name": {
+      "en": "Egg",
+      "hi": "अंडा"
+    },
+    "aliases": [
+      "eggs",
+      "anda",
+      "ande",
+      "अंडे"
+    ],
+    "group": "protein",
+    "per100g": {
+      "kcal": 143,
+      "protein": 12.6,
+      "carbs": 0.7,
+      "fat": 9.5,
+      "satFat": 3.1,
+      "fibre": 0,
+      "sugar": 0.4,
+      "sodium": 142,
+      "iron": 1.8,
+      "calcium": 56,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "egg"
+    ],
+    "allergens": [
+      "egg"
+    ],
+    "gramsPer": {
+      "piece": 50
+    },
+    "pieceName": {
+      "en": "egg",
+      "hi": "अंडा"
+    }
+  },
+  {
+    "id": "chicken",
+    "name": {
+      "en": "Chicken, curry cut, skinless",
+      "hi": "चिकन (करी कट, बिना छिलके)"
+    },
+    "aliases": [
+      "murgh",
+      "murg",
+      "chicken curry cut",
+      "मुर्गा",
+      "चिकन"
+    ],
+    "group": "protein",
+    "per100g": {
+      "kcal": 140,
+      "protein": 20,
+      "carbs": 0,
+      "fat": 6.5,
+      "satFat": 1.8,
+      "fibre": 0,
+      "sugar": 0,
+      "sodium": 80,
+      "iron": 0.9,
+      "calcium": 11,
+      "vitC": 0
+    },
+    "source": "Estimate",
+    "flags": [
+      "meat"
+    ],
+    "allergens": [],
+    "gramsPer": {}
+  },
+  {
+    "id": "onion",
+    "name": {
+      "en": "Onion",
+      "hi": "प्याज़"
+    },
+    "aliases": [
+      "pyaz",
+      "pyaaz",
+      "kanda",
+      "kaanda",
+      "कांदा",
+      "प्याज"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 40,
+      "protein": 1.1,
+      "carbs": 9.3,
+      "fat": 0.1,
+      "satFat": 0,
+      "fibre": 1.7,
+      "sugar": 4.2,
+      "sodium": 4,
+      "iron": 0.2,
+      "calcium": 23,
+      "vitC": 7.4
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "onionGarlic"
+    ],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 110
+    },
+    "densityGPerMl": 0.6,
+    "pieceName": {
+      "en": "medium onion",
+      "hi": "मध्यम प्याज़"
+    }
+  },
+  {
+    "id": "tomato",
+    "name": {
+      "en": "Tomato",
+      "hi": "टमाटर"
+    },
+    "aliases": [
+      "tamatar",
+      "tamaatar",
+      "टमाटर"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 18,
+      "protein": 0.9,
+      "carbs": 3.9,
+      "fat": 0.2,
+      "satFat": 0,
+      "fibre": 1.2,
+      "sugar": 2.6,
+      "sodium": 5,
+      "iron": 0.3,
+      "calcium": 10,
+      "vitC": 13.7
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 100
+    },
+    "densityGPerMl": 0.65,
+    "pieceName": {
+      "en": "medium tomato",
+      "hi": "मध्यम टमाटर"
+    }
+  },
+  {
+    "id": "potato",
+    "name": {
+      "en": "Potato",
+      "hi": "आलू"
+    },
+    "aliases": [
+      "aloo",
+      "alu",
+      "batata",
+      "बटाटा",
+      "आलू"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 77,
+      "protein": 2,
+      "carbs": 17.5,
+      "fat": 0.1,
+      "satFat": 0,
+      "fibre": 2.2,
+      "sugar": 0.8,
+      "sodium": 6,
+      "iron": 0.8,
+      "calcium": 12,
+      "vitC": 19.7
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "rootVeg"
+    ],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 150
+    },
+    "pieceName": {
+      "en": "medium potato",
+      "hi": "मध्यम आलू"
+    }
+  },
+  {
+    "id": "capsicum",
+    "name": {
+      "en": "Capsicum (green bell pepper)",
+      "hi": "शिमला मिर्च"
+    },
+    "aliases": [
+      "shimla mirch",
+      "bell pepper",
+      "शिमला मिर्च"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 20,
+      "protein": 0.9,
+      "carbs": 4.6,
+      "fat": 0.2,
+      "satFat": 0,
+      "fibre": 1.7,
+      "sugar": 2.4,
+      "sodium": 3,
+      "iron": 0.3,
+      "calcium": 10,
+      "vitC": 80
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 120
+    },
+    "densityGPerMl": 0.5,
+    "pieceName": {
+      "en": "medium capsicum",
+      "hi": "मध्यम शिमला मिर्च"
+    }
+  },
+  {
+    "id": "carrot",
+    "name": {
+      "en": "Carrot",
+      "hi": "गाजर"
+    },
+    "aliases": [
+      "gajar",
+      "गाजर"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 41,
+      "protein": 0.9,
+      "carbs": 9.6,
+      "fat": 0.2,
+      "satFat": 0,
+      "fibre": 2.8,
+      "sugar": 4.7,
+      "sodium": 69,
+      "iron": 0.3,
+      "calcium": 33,
+      "vitC": 5.9
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "rootVeg"
+    ],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 70
+    },
+    "densityGPerMl": 0.55,
+    "pieceName": {
+      "en": "medium carrot",
+      "hi": "मध्यम गाजर"
+    }
+  },
+  {
+    "id": "green-peas",
+    "name": {
+      "en": "Green peas",
+      "hi": "हरे मटर"
+    },
+    "aliases": [
+      "matar",
+      "mattar",
+      "peas",
+      "मटर"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 81,
+      "protein": 5.4,
+      "carbs": 14.5,
+      "fat": 0.4,
+      "satFat": 0.1,
+      "fibre": 5.7,
+      "sugar": 5.7,
+      "sodium": 5,
+      "iron": 1.5,
+      "calcium": 25,
+      "vitC": 40
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.6
+  },
+  {
+    "id": "green-chilli",
+    "name": {
+      "en": "Green chilli",
+      "hi": "हरी मिर्च"
+    },
+    "aliases": [
+      "hari mirch",
+      "mirchi",
+      "हरी मिर्च"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 40,
+      "protein": 2,
+      "carbs": 9.5,
+      "fat": 0.2,
+      "satFat": 0,
+      "fibre": 1.5,
+      "sugar": 5.1,
+      "sodium": 7,
+      "iron": 1.2,
+      "calcium": 18,
+      "vitC": 242
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 4
+    },
+    "pieceName": {
+      "en": "green chilli",
+      "hi": "हरी मिर्च"
+    }
+  },
+  {
+    "id": "ginger",
+    "name": {
+      "en": "Ginger",
+      "hi": "अदरक"
+    },
+    "aliases": [
+      "adrak",
+      "adrak",
+      "aale",
+      "आले",
+      "अदरक"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 80,
+      "protein": 1.8,
+      "carbs": 18,
+      "fat": 0.8,
+      "satFat": 0.2,
+      "fibre": 2,
+      "sugar": 1.7,
+      "sodium": 13,
+      "iron": 0.6,
+      "calcium": 16,
+      "vitC": 5
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "rootVeg"
+    ],
+    "allergens": [],
+    "gramsPer": {
+      "inch": 6
+    }
+  },
+  {
+    "id": "garlic",
+    "name": {
+      "en": "Garlic",
+      "hi": "लहसुन"
+    },
+    "aliases": [
+      "lehsun",
+      "lahsun",
+      "lasun",
+      "लसूण",
+      "लहसुन"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 149,
+      "protein": 6.4,
+      "carbs": 33,
+      "fat": 0.5,
+      "satFat": 0.1,
+      "fibre": 2.1,
+      "sugar": 1,
+      "sodium": 17,
+      "iron": 1.7,
+      "calcium": 181,
+      "vitC": 31
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "onionGarlic"
+    ],
+    "allergens": [],
+    "gramsPer": {
+      "clove": 4
+    }
+  },
+  {
+    "id": "ginger-garlic-paste",
+    "name": {
+      "en": "Ginger-garlic paste",
+      "hi": "अदरक-लहसुन का पेस्ट"
+    },
+    "aliases": [
+      "ginger garlic paste",
+      "adrak lehsun paste",
+      "gg paste"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 110,
+      "protein": 4,
+      "carbs": 25,
+      "fat": 0.6,
+      "satFat": 0.1,
+      "fibre": 2,
+      "sugar": 1.3,
+      "sodium": 15,
+      "iron": 1.1,
+      "calcium": 95,
+      "vitC": 18
+    },
+    "source": "Estimate",
+    "flags": [
+      "onionGarlic",
+      "rootVeg"
+    ],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 1
+  },
+  {
+    "id": "coriander-leaves",
+    "name": {
+      "en": "Coriander leaves",
+      "hi": "हरा धनिया"
+    },
+    "aliases": [
+      "dhania",
+      "dhaniya",
+      "cilantro",
+      "kothimbir",
+      "कोथिंबीर",
+      "धनिया"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 23,
+      "protein": 2.1,
+      "carbs": 3.7,
+      "fat": 0.5,
+      "satFat": 0,
+      "fibre": 2.8,
+      "sugar": 0.9,
+      "sodium": 46,
+      "iron": 1.8,
+      "calcium": 67,
+      "vitC": 27
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.07
+  },
+  {
+    "id": "curry-leaves",
+    "name": {
+      "en": "Curry leaves",
+      "hi": "करी पत्ता"
+    },
+    "aliases": [
+      "kadi patta",
+      "kadhi patta",
+      "kadipatta",
+      "कढ़ी पत्ता"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 108,
+      "protein": 6.1,
+      "carbs": 18.7,
+      "fat": 1,
+      "satFat": 0.1,
+      "fibre": 6.4,
+      "sugar": 0,
+      "sodium": 0,
+      "iron": 0.9,
+      "calcium": 830,
+      "vitC": 4
+    },
+    "source": "IFCT 2017",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "leaves": 0.1
+    }
+  },
+  {
+    "id": "lemon",
+    "name": {
+      "en": "Lemon juice",
+      "hi": "नींबू का रस"
+    },
+    "aliases": [
+      "nimbu",
+      "limbu",
+      "lime",
+      "lemon",
+      "नींबू"
+    ],
+    "group": "veg",
+    "per100g": {
+      "kcal": 22,
+      "protein": 0.4,
+      "carbs": 6.9,
+      "fat": 0.2,
+      "satFat": 0,
+      "fibre": 0.3,
+      "sugar": 2.5,
+      "sodium": 1,
+      "iron": 0.1,
+      "calcium": 6,
+      "vitC": 38.7
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 1
+  },
+  {
+    "id": "cumin",
+    "name": {
+      "en": "Cumin seeds",
+      "hi": "जीरा"
+    },
+    "aliases": [
+      "jeera",
+      "jira",
+      "zeera",
+      "जिरे"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 375,
+      "protein": 17.8,
+      "carbs": 44.2,
+      "fat": 22.3,
+      "satFat": 1.5,
+      "fibre": 10.5,
+      "sugar": 2.3,
+      "sodium": 168,
+      "iron": 66.4,
+      "calcium": 931,
+      "vitC": 7.7
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.42,
+    "pantry": true
+  },
+  {
+    "id": "mustard-seeds",
+    "name": {
+      "en": "Mustard seeds",
+      "hi": "राई"
+    },
+    "aliases": [
+      "rai",
+      "sarson",
+      "mohri",
+      "मोहरी",
+      "सरसों"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 508,
+      "protein": 26.1,
+      "carbs": 28.1,
+      "fat": 36.2,
+      "satFat": 2,
+      "fibre": 12.2,
+      "sugar": 6.8,
+      "sodium": 13,
+      "iron": 9.2,
+      "calcium": 266,
+      "vitC": 7.1
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.7,
+    "pantry": true
+  },
+  {
+    "id": "turmeric",
+    "name": {
+      "en": "Turmeric powder",
+      "hi": "हल्दी"
+    },
+    "aliases": [
+      "haldi",
+      "halad",
+      "हळद"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 312,
+      "protein": 9.7,
+      "carbs": 67.1,
+      "fat": 3.3,
+      "satFat": 1.8,
+      "fibre": 22.7,
+      "sugar": 3.2,
+      "sodium": 27,
+      "iron": 55,
+      "calcium": 168,
+      "vitC": 0.7
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.6,
+    "pantry": true
+  },
+  {
+    "id": "red-chilli-powder",
+    "name": {
+      "en": "Red chilli powder",
+      "hi": "लाल मिर्च पाउडर"
+    },
+    "aliases": [
+      "lal mirch",
+      "chilli powder",
+      "mirchi powder",
+      "तिखट"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 282,
+      "protein": 13.5,
+      "carbs": 49.7,
+      "fat": 14.3,
+      "satFat": 2.5,
+      "fibre": 34.8,
+      "sugar": 7.2,
+      "sodium": 30,
+      "iron": 14,
+      "calcium": 330,
+      "vitC": 1
+    },
+    "source": "Estimate",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.54,
+    "pantry": true
+  },
+  {
+    "id": "coriander-powder",
+    "name": {
+      "en": "Coriander powder",
+      "hi": "धनिया पाउडर"
+    },
+    "aliases": [
+      "dhania powder",
+      "dhaniya powder"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 298,
+      "protein": 12.4,
+      "carbs": 55,
+      "fat": 17.8,
+      "satFat": 1,
+      "fibre": 41.9,
+      "sugar": 0,
+      "sodium": 35,
+      "iron": 16.3,
+      "calcium": 709,
+      "vitC": 21
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.4,
+    "pantry": true
+  },
+  {
+    "id": "garam-masala",
+    "name": {
+      "en": "Garam masala",
+      "hi": "गरम मसाला"
+    },
+    "aliases": [
+      "garam masala powder"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 380,
+      "protein": 13,
+      "carbs": 50,
+      "fat": 15,
+      "satFat": 2,
+      "fibre": 25,
+      "sugar": 2,
+      "sodium": 80,
+      "iron": 30,
+      "calcium": 600,
+      "vitC": 2
+    },
+    "source": "Estimate",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.4,
+    "pantry": true
+  },
+  {
+    "id": "hing",
+    "name": {
+      "en": "Hing (asafoetida)",
+      "hi": "हींग"
+    },
+    "aliases": [
+      "asafoetida",
+      "heeng",
+      "हिंग"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 297,
+      "protein": 4,
+      "carbs": 67.8,
+      "fat": 1.1,
+      "satFat": 0.3,
+      "fibre": 4.1,
+      "sugar": 0,
+      "sodium": 0,
+      "iron": 39.4,
+      "calcium": 690,
+      "vitC": 0
+    },
+    "source": "Estimate",
+    "flags": [],
+    "allergens": [
+      "gluten"
+    ],
+    "gramsPer": {
+      "pinch": 0.2
+    },
+    "densityGPerMl": 0.6,
+    "pantry": true
+  },
+  {
+    "id": "dry-red-chilli",
+    "name": {
+      "en": "Dry red chilli",
+      "hi": "सूखी लाल मिर्च"
+    },
+    "aliases": [
+      "sukhi lal mirch",
+      "whole red chilli"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 324,
+      "protein": 12,
+      "carbs": 69.9,
+      "fat": 5.8,
+      "satFat": 0.8,
+      "fibre": 28.7,
+      "sugar": 41,
+      "sodium": 91,
+      "iron": 6.7,
+      "calcium": 45,
+      "vitC": 31
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 0.5
+    },
+    "pieceName": {
+      "en": "dry red chilli",
+      "hi": "सूखी लाल मिर्च"
+    },
+    "pantry": true
+  },
+  {
+    "id": "bay-leaf",
+    "name": {
+      "en": "Bay leaf",
+      "hi": "तेज पत्ता"
+    },
+    "aliases": [
+      "tej patta",
+      "tejpatta"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 313,
+      "protein": 7.6,
+      "carbs": 75,
+      "fat": 8.4,
+      "satFat": 2.3,
+      "fibre": 26.3,
+      "sugar": 0,
+      "sodium": 23,
+      "iron": 43,
+      "calcium": 834,
+      "vitC": 46.5
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 0.3
+    },
+    "pieceName": {
+      "en": "bay leaf",
+      "hi": "तेज पत्ता"
+    },
+    "pantry": true
+  },
+  {
+    "id": "tea-leaves",
+    "name": {
+      "en": "Tea leaves (CTC)",
+      "hi": "चाय पत्ती"
+    },
+    "aliases": [
+      "chai patti",
+      "tea",
+      "चाय"
+    ],
+    "group": "other",
+    "per100g": {
+      "kcal": 1,
+      "protein": 0.1,
+      "carbs": 0.3,
+      "fat": 0,
+      "satFat": 0,
+      "fibre": 0,
+      "sugar": 0,
+      "sodium": 3,
+      "iron": 0,
+      "calcium": 0,
+      "vitC": 0
+    },
+    "source": "Estimate",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.5
+  },
+  {
+    "id": "cardamom",
+    "name": {
+      "en": "Green cardamom",
+      "hi": "हरी इलायची"
+    },
+    "aliases": [
+      "elaichi",
+      "ilaichi",
+      "veldode"
+    ],
+    "group": "spice",
+    "per100g": {
+      "kcal": 311,
+      "protein": 10.8,
+      "carbs": 68.5,
+      "fat": 6.7,
+      "satFat": 0.7,
+      "fibre": 28,
+      "sugar": 0,
+      "sodium": 18,
+      "iron": 14,
+      "calcium": 383,
+      "vitC": 21
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "piece": 0.2
+    },
+    "pieceName": {
+      "en": "cardamom pod",
+      "hi": "इलायची"
+    },
+    "pantry": true
+  },
+  {
+    "id": "ghee",
+    "name": {
+      "en": "Ghee",
+      "hi": "घी"
+    },
+    "aliases": [
+      "clarified butter",
+      "tup",
+      "तूप"
+    ],
+    "group": "fat",
+    "per100g": {
+      "kcal": 900,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 99.5,
+      "satFat": 62,
+      "fibre": 0,
+      "sugar": 0,
+      "sodium": 2,
+      "iron": 0,
+      "calcium": 4,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "dairy"
+    ],
+    "allergens": [
+      "dairy"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 0.91,
+    "pantry": true
+  },
+  {
+    "id": "oil",
+    "name": {
+      "en": "Cooking oil (groundnut or sunflower)",
+      "hi": "खाना पकाने का तेल"
+    },
+    "aliases": [
+      "tel",
+      "refined oil",
+      "vegetable oil",
+      "तेल"
+    ],
+    "group": "fat",
+    "per100g": {
+      "kcal": 884,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 100,
+      "satFat": 13,
+      "fibre": 0,
+      "sugar": 0,
+      "sodium": 0,
+      "iron": 0,
+      "calcium": 0,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 0.92,
+    "pantry": true
+  },
+  {
+    "id": "butter",
+    "name": {
+      "en": "Butter (salted)",
+      "hi": "मक्खन"
+    },
+    "aliases": [
+      "makhan",
+      "makkhan",
+      "loni",
+      "लोणी"
+    ],
+    "group": "fat",
+    "per100g": {
+      "kcal": 717,
+      "protein": 0.9,
+      "carbs": 0.1,
+      "fat": 81,
+      "satFat": 51,
+      "fibre": 0,
+      "sugar": 0.1,
+      "sodium": 643,
+      "iron": 0,
+      "calcium": 24,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [
+      "dairy"
+    ],
+    "allergens": [
+      "dairy"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 0.96
+  },
+  {
+    "id": "peanuts",
+    "name": {
+      "en": "Peanuts (raw)",
+      "hi": "मूंगफली (कच्ची)"
+    },
+    "aliases": [
+      "moongphali",
+      "shengdana",
+      "groundnut",
+      "शेंगदाणे"
+    ],
+    "group": "nut",
+    "per100g": {
+      "kcal": 567,
+      "protein": 25.8,
+      "carbs": 16.1,
+      "fat": 49.2,
+      "satFat": 6.3,
+      "fibre": 8.5,
+      "sugar": 4.7,
+      "sodium": 18,
+      "iron": 4.6,
+      "calcium": 92,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [
+      "peanuts"
+    ],
+    "gramsPer": {},
+    "densityGPerMl": 0.6
+  },
+  {
+    "id": "salt",
+    "name": {
+      "en": "Salt",
+      "hi": "नमक"
+    },
+    "aliases": [
+      "namak",
+      "mith",
+      "मीठ"
+    ],
+    "group": "other",
+    "per100g": {
+      "kcal": 0,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 0,
+      "satFat": 0,
+      "fibre": 0,
+      "sugar": 0,
+      "sodium": 38758,
+      "iron": 0.3,
+      "calcium": 24,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "pinch": 0.4
+    },
+    "densityGPerMl": 1.2,
+    "pantry": true
+  },
+  {
+    "id": "sugar",
+    "name": {
+      "en": "Sugar",
+      "hi": "चीनी"
+    },
+    "aliases": [
+      "cheeni",
+      "shakkar",
+      "sakhar",
+      "साखर"
+    ],
+    "group": "other",
+    "per100g": {
+      "kcal": 387,
+      "protein": 0,
+      "carbs": 100,
+      "fat": 0,
+      "satFat": 0,
+      "fibre": 0,
+      "sugar": 100,
+      "sodium": 1,
+      "iron": 0,
+      "calcium": 1,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {
+      "pinch": 0.4
+    },
+    "densityGPerMl": 0.85,
+    "pantry": true
+  },
+  {
+    "id": "water",
+    "name": {
+      "en": "Water",
+      "hi": "पानी"
+    },
+    "aliases": [
+      "paani",
+      "pani"
+    ],
+    "group": "other",
+    "per100g": {
+      "kcal": 0,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 0,
+      "satFat": 0,
+      "fibre": 0,
+      "sugar": 0,
+      "sodium": 0,
+      "iron": 0,
+      "calcium": 0,
+      "vitC": 0
+    },
+    "source": "USDA FDC",
+    "flags": [],
+    "allergens": [],
+    "gramsPer": {},
+    "densityGPerMl": 1,
+    "pantry": true
+  }
+]
