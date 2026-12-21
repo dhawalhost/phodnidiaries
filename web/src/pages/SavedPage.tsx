@@ -43,7 +43,7 @@ export function SavedPage({ lang }: { lang: Lang }) {
       </header>
 
       <div className="mt-8 lg:grid lg:grid-cols-12 lg:gap-12">
-        <section className="reveal reveal-delay-1 lg:col-span-7">
+        <section className="reveal reveal-delay-1 min-w-0 lg:col-span-7">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
               Bookmarked Dishes
@@ -76,7 +76,7 @@ export function SavedPage({ lang }: { lang: Lang }) {
           )}
         </section>
 
-        <aside className="reveal reveal-delay-2 mt-10 lg:col-span-5 lg:mt-0">
+        <aside className="reveal reveal-delay-2 mt-10 min-w-0 lg:col-span-5 lg:mt-0">
           <div className="rounded-[var(--radius-panel)] border border-line bg-paper p-5 sm:p-6 lg:sticky lg:top-20">
             <div className="flex items-baseline justify-between border-b border-line pb-3.5">
               <h2 className="font-display text-2xl text-ink">{t(lang, "shoppingList")}</h2>

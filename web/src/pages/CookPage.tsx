@@ -297,7 +297,7 @@ export function CookPage({ lang }: { lang: Lang }) {
       {/* Theater Body (3 / 9 split on desktop) */}
       <div className="mx-auto grid w-full max-w-[1400px] flex-1 gap-8 px-4 py-6 sm:px-8 lg:grid-cols-12 lg:py-10">
         {/* Desktop Chapter Rail */}
-        <aside className="hidden lg:col-span-3 lg:block">
+        <aside className="hidden min-w-0 lg:col-span-3 lg:block">
           <ol className="sticky top-24 space-y-1.5">
             {recipe.steps.map((s, idx) => {
               const active = idx === i;
@@ -336,7 +336,7 @@ export function CookPage({ lang }: { lang: Lang }) {
 
         {/* Main Theater Stage */}
         <div
-          className="flex flex-col justify-between lg:col-span-9"
+          className="flex min-w-0 flex-col justify-between lg:col-span-9"
           onTouchStart={(e) => {
             const touch = e.touches[0];
             if (!touch) return;
@@ -572,6 +572,9 @@ export function CookPage({ lang }: { lang: Lang }) {
             <Icon name="chevron-left" />
             {t(lang, "back")}
           </button>
+          <span className="font-mono-num hidden text-sm text-ink-soft lg:block">
+            {t(lang, "stepOf").replace("{i}", String(i + 1)).replace("{n}", String(recipe.steps.length))}
+          </span>
           <button
             type="button"
             onClick={() => (last ? setFinished(true) : goTo(i + 1))}

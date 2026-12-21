@@ -72,7 +72,7 @@ export function HomePage({ lang }: { lang: Lang }) {
   const quickList = recipes.filter((r) => r.slug !== featured?.slug).slice(0, 4);
   const spreadLead = quickList[0];
   const spreadStack = quickList.slice(1, 4);
-  const galleryRow = recipes.filter((r) => r.meal.includes("breakfast") || totalMin(r) <= 30 || r.difficulty === 1);
+  const galleryRow = recipes.filter((r) => r.meal.includes("breakfast") || totalMin(r) <= 30);
   const sponsored = recipes.find((r) => Boolean(r.sponsoredBy));
 
   function handleHeroSearch(e: React.FormEvent) {
@@ -94,7 +94,7 @@ export function HomePage({ lang }: { lang: Lang }) {
     <div className="pt-4 sm:pt-8 lg:pt-12">
       {/* 1. Asymmetric Editorial Hero (7 / 5 split on desktop) */}
       <section className="grid items-start gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-12">
-        <div className="reveal lg:col-span-7 lg:pt-4">
+        <div className="reveal min-w-0 lg:col-span-7 lg:pt-4">
           <p className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-chilli">
             {lang === "en"
               ? "Indian Home Cooking · English & हिंदी"
@@ -118,7 +118,16 @@ export function HomePage({ lang }: { lang: Lang }) {
               </>
             ) : (
               <>
-                हर भारतीय व्यंजन, पहली बार में{" "}
+                हर भारतीय{" "}
+                {inlineThumb && (
+                  <span
+                    className="mx-1 hidden h-[0.78em] w-[1.22em] -translate-y-[0.06em] overflow-hidden rounded-full border border-line-strong align-middle md:inline-block"
+                    aria-hidden="true"
+                  >
+                    <DishArt recipe={inlineThumb} className="h-full w-full" priority />
+                  </span>
+                )}{" "}
+                व्यंजन, पहली बार में{" "}
                 <span className="text-chilli">बिल्कुल सही</span>।
               </>
             )}
@@ -158,12 +167,12 @@ export function HomePage({ lang }: { lang: Lang }) {
           </form>
 
           {/* Hairline Filter Chips */}
-          <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:mt-6 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <div className="no-scrollbar -mx-4 mt-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mt-6 sm:flex-wrap sm:overflow-visible sm:px-0">
             {FILTERS.map((f) => (
               <Link
                 key={f.id}
                 to={href(lang, `/search?f=${f.id}`)}
-                className="press-tactile shrink-0 rounded-full border border-line bg-paper px-4 py-1.5 text-sm font-semibold text-ink hover:border-ink hover:bg-cream-deep"
+                className="press-tactile shrink-0 rounded-full border border-line bg-paper px-3.5 py-1.5 text-[0.84rem] font-semibold text-ink hover:border-ink hover:bg-cream-deep"
               >
                 {t(lang, f.key)}
               </Link>
@@ -173,7 +182,7 @@ export function HomePage({ lang }: { lang: Lang }) {
 
         {/* Right Hero Monograph Plate — Clean photo + separated caption (ZERO overlapping text) */}
         {featured && (
-          <article className="reveal reveal-delay-1 editorial-card overflow-hidden rounded-[1.5rem] border border-line bg-paper lg:col-span-5">
+          <article className="reveal reveal-delay-1 editorial-card min-w-0 overflow-hidden rounded-[1.5rem] border border-line bg-paper lg:col-span-5">
             <Link to={href(lang, `/recipe/${featured.slug}`)} className="block overflow-hidden">
               <div className="aspect-[4/3] w-full overflow-hidden bg-cream-deep">
                 <DishArt recipe={featured} className="h-full w-full" priority />
@@ -263,10 +272,10 @@ export function HomePage({ lang }: { lang: Lang }) {
           </div>
 
           <div className="mt-7 grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <RecipeCard recipe={spreadLead} lang={lang} wide className="h-full" />
+            <div className="min-w-0 lg:col-span-5">
+              <RecipeCard recipe={spreadLead} lang={lang} wide showDescription className="h-full" />
             </div>
-            <div className="grid gap-5 lg:col-span-7">
+            <div className="grid min-w-0 gap-5 lg:col-span-7">
               {spreadStack.map((r) => (
                 <RecipeCard key={r.slug} recipe={r} lang={lang} variant="ledger" wide />
               ))}
@@ -277,7 +286,7 @@ export function HomePage({ lang }: { lang: Lang }) {
 
       {/* 3. Interactive Pantry Studio Band */}
       <section className="reveal reveal-delay-3 mt-16 overflow-hidden rounded-[1.75rem] border border-line bg-paper p-6 sm:p-8 lg:mt-24 lg:grid lg:grid-cols-12 lg:items-center lg:gap-10 lg:p-12">
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <p className="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-leaf">
             {lang === "en" ? "Pantry Match" : "रसोई मिलान"}
           </p>
@@ -285,7 +294,7 @@ export function HomePage({ lang }: { lang: Lang }) {
             {t(lang, "whatsInKitchen")}
           </h2>
           <p className="mt-3 max-w-[44ch] text-ink-soft">
-            {t(lang, "whatsInKitchenSub")}. {t(lang, "kitchenHint")}
+            {t(lang, "kitchenHint")}
           </p>
           <button
             type="button"
@@ -303,7 +312,7 @@ export function HomePage({ lang }: { lang: Lang }) {
           </button>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2 lg:col-span-7 lg:mt-0">
+        <div className="mt-6 flex min-w-0 flex-wrap gap-2 lg:col-span-7 lg:mt-0">
           {pantryOptions.map((id) => {
             const on = pantryPick.includes(id);
             return (
@@ -332,10 +341,10 @@ export function HomePage({ lang }: { lang: Lang }) {
           <h2 className="font-display text-[clamp(1.75rem,2.6vw,2.3rem)] text-ink">
             {t(lang, "rowQuick")}
           </h2>
-          <div className="no-scrollbar -mx-4 mt-6 flex snap-x gap-5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+          <div className="no-scrollbar -mx-4 mt-6 flex snap-x items-stretch gap-5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
             {galleryRow.map((r) => (
-              <div key={r.slug} className="snap-start">
-                <RecipeCard recipe={r} lang={lang} />
+              <div key={r.slug} className="flex shrink-0 snap-start">
+                <RecipeCard recipe={r} lang={lang} className="h-full" />
               </div>
             ))}
           </div>
@@ -343,13 +352,13 @@ export function HomePage({ lang }: { lang: Lang }) {
       )}
 
       {/* 5. Calm Magazine Ad + Sponsored Unit */}
-      <div className="mt-16 grid gap-6 lg:mt-20 lg:grid-cols-12">
-        <div className={sponsored ? "lg:col-span-5" : "lg:col-span-12"}>
-          <AdSlot lang={lang} />
+      <div className="mt-16 grid items-stretch gap-6 lg:mt-20 lg:grid-cols-12">
+        <div className={sponsored ? "min-w-0 lg:col-span-5" : "min-w-0 lg:col-span-12"}>
+          <AdSlot lang={lang} className="h-full" />
         </div>
         {sponsored && (
-          <div className="lg:col-span-7">
-            <SponsoredBanner recipe={sponsored} lang={lang} />
+          <div className="min-w-0 lg:col-span-7">
+            <SponsoredBanner recipe={sponsored} lang={lang} className="h-full" />
           </div>
         )}
       </div>

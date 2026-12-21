@@ -68,12 +68,14 @@ export function RecipeCard({
   lang,
   variant = "editorial",
   wide = false,
+  showDescription = false,
   className = "",
 }: {
   recipe: EnrichedRecipe;
   lang: Lang;
   variant?: "editorial" | "ledger";
   wide?: boolean;
+  showDescription?: boolean;
   className?: string;
 }) {
   const kcal = recipe.nutrition.nutritionPending
@@ -150,6 +152,11 @@ export function RecipeCard({
           <h3 className="mt-2 font-display text-[1.4rem] leading-snug text-ink transition-colors group-hover:text-chilli">
             {tx(lang, recipe.title)}
           </h3>
+          {showDescription && (
+            <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-ink-soft">
+              {tx(lang, recipe.description)}
+            </p>
+          )}
           {recipe.sponsoredBy && (
             <p className="mt-1 text-xs font-semibold text-turmeric">
               {t(lang, "sponsoredBy")} {recipe.sponsoredBy}
@@ -188,13 +195,21 @@ export function SkeletonCard() {
 }
 
 /** Calm magazine-grade ad placeholder. Never rendered in cook mode. */
-export function AdSlot({ lang, compact = false }: { lang: Lang; compact?: boolean }) {
+export function AdSlot({
+  lang,
+  compact = false,
+  className = "",
+}: {
+  lang: Lang;
+  compact?: boolean;
+  className?: string;
+}) {
   return (
     <aside
       aria-label={t(lang, "ad")}
       className={`flex flex-col items-center justify-center rounded-2xl border border-line bg-cream-deep/65 px-5 text-center ${
         compact ? "py-5" : "py-8"
-      }`}
+      } ${className}`}
     >
       <span className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
         {t(lang, "ad")}
@@ -204,11 +219,19 @@ export function AdSlot({ lang, compact = false }: { lang: Lang; compact?: boolea
   );
 }
 
-export function SponsoredBanner({ recipe, lang }: { recipe: EnrichedRecipe; lang: Lang }) {
+export function SponsoredBanner({
+  recipe,
+  lang,
+  className = "",
+}: {
+  recipe: EnrichedRecipe;
+  lang: Lang;
+  className?: string;
+}) {
   return (
     <Link
       to={href(lang, `/recipe/${recipe.slug}`)}
-      className="editorial-card group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-turmeric/40 bg-turmeric-soft sm:flex-row sm:items-center"
+      className={`editorial-card group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-turmeric/40 bg-turmeric-soft sm:flex-row sm:items-center ${className}`}
     >
       <div className="aspect-[16/9] w-full shrink-0 overflow-hidden sm:aspect-[4/3] sm:w-48">
         <DishArt recipe={recipe} className="h-full w-full" />

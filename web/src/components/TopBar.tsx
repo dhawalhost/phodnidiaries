@@ -68,7 +68,11 @@ export function TopBar({ lang }: { lang: Lang }) {
 
           <Link
             to={href(lang, "/add")}
-            className="press-tactile hidden h-10 items-center gap-1.5 rounded-full bg-chilli px-4 text-sm font-semibold text-paper hover:bg-[#9c3120] lg:inline-flex"
+            className={`press-tactile hidden h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold lg:inline-flex ${
+              rest.startsWith("/add")
+                ? "border border-chilli bg-chilli-soft text-chilli"
+                : "bg-chilli text-paper hover:bg-chilli-dark"
+            }`}
           >
             <Icon name="plus" size={16} />
             {t(lang, "addTitle")}

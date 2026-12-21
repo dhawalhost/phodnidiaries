@@ -237,3 +237,34 @@ func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
 		t.Fatalf("hidden recipe should return 404 from public API, got %d", getRec.Code)
 	}
 }
+
+func TestEmptyListEndpointsReturnArraysNotNull(t *testing.T) {
+	srv, _ := newTestServer(t)
+
+	for _, path := range []string{"/api/submissions", "/api/reports"} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s returned status %d", path, rec.Code)
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
+			t.Fatalf("%s expected [], got %s", path, got)
+		}
+	}
+
+	mrec := httptest.NewRecorder()
+	srv.ServeHTTP(mrec, httptest.NewRequest(http.MethodGet, "/api/moderation/queue", nil))
+	if mrec.Code != http.StatusOK {
+		t.Fatalf("/api/moderation/queue returned status %d", mrec.Code)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(mrec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"submissions", "edits", "reports", "allRecipes"} {
+		val := strings.TrimSpace(string(raw[key]))
+		if val == "" || val == "null" || val[0] != '[' {
+			t.Fatalf("/api/moderation/queue key %q expected JSON array, got %q", key, val)
+		}
+	}
+}

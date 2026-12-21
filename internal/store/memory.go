@@ -190,7 +190,7 @@ func (s *MemoryStore) AddRating(slug, userID, userName string, stars int, note s
 func (s *MemoryStore) ListRatings(slug string) []model.RatingEntry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var out []model.RatingEntry
+	out := []model.RatingEntry{}
 	for i := len(s.ratings) - 1; i >= 0; i-- {
 		if s.ratings[i].RecipeSlug == slug {
 			out = append(out, s.ratings[i])

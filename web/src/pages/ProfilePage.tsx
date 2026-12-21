@@ -40,9 +40,9 @@ export function ProfilePage({ lang }: { lang: Lang }) {
         fetchEdits(),
         fetchModerationQueue(),
       ]);
-      setSubmissions(subs);
-      setEdits(ed);
-      setReports(mod.reports ?? []);
+      setSubmissions(Array.isArray(subs) ? subs : []);
+      setEdits(Array.isArray(ed) ? ed : []);
+      setReports(Array.isArray(mod?.reports) ? mod.reports : []);
     } catch {
       // ignore offline
     }
@@ -115,7 +115,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
       </header>
 
       <div className="mt-8 lg:grid lg:grid-cols-12 lg:gap-12">
-        <aside className="reveal reveal-delay-1 space-y-5 lg:col-span-5">
+        <aside className="reveal reveal-delay-1 min-w-0 space-y-5 lg:col-span-5">
           <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
             <h2 className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
               {t(lang, "language")}
@@ -269,7 +269,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
           </div>
         </aside>
 
-        <section className="reveal reveal-delay-2 mt-8 lg:col-span-7 lg:mt-0">
+        <section className="reveal reveal-delay-2 mt-8 min-w-0 lg:col-span-7 lg:mt-0">
           {toast && (
             <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-leaf/30 bg-leaf-soft px-4 py-2.5 text-sm font-medium text-leaf">
               <span>{toast}</span>

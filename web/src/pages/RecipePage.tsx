@@ -235,7 +235,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
     <article className="pt-4 sm:pt-6 lg:pt-10">
       {/* 1. Editorial Masthead (5 / 7 split on desktop) */}
       <header className="grid items-center gap-8 border-b border-line pb-8 lg:grid-cols-12 lg:gap-12 lg:pb-12">
-        <div className="order-2 lg:order-1 lg:col-span-5">
+        <div className="order-2 min-w-0 lg:order-1 lg:col-span-5">
           <div className="flex flex-wrap items-center gap-2.5 text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
             <DietDot type={recipe.diet.type} size={14} />
             <span>{tx(lang, recipe.region)}</span>
@@ -337,7 +337,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
               </span>
             )}
             {recipe.diet.allergens.map((a) => (
-              <span key={a} className="rounded-full bg-turmeric-soft px-3 py-1 text-ink">
+              <span key={a} className="rounded-full border border-chilli/30 bg-chilli-soft/70 px-3 py-1 text-chilli">
                 {t(lang, "badgeContains")}: {t(lang, `a_${a}` as StringKey)}
               </span>
             ))}
@@ -391,7 +391,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
         </div>
 
         {/* Masthead Studio Photo */}
-        <div className="order-1 overflow-hidden rounded-[1.75rem] border border-line bg-cream-deep lg:order-2 lg:col-span-7">
+        <div className="order-1 min-w-0 overflow-hidden rounded-[1.75rem] border border-line bg-cream-deep lg:order-2 lg:col-span-7">
           <DishArt recipe={recipe} className="aspect-[16/10] w-full" priority />
         </div>
       </header>
@@ -399,7 +399,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
       {/* 2. Two-Column Monograph Split */}
       <div className="mt-8 grid gap-10 lg:mt-12 lg:grid-cols-12 lg:gap-12">
         {/* Sticky Left Rail: Servings, Nutrition Atelier, Ingredients, Utensils */}
-        <aside className="space-y-8 lg:col-span-5 lg:sticky lg:top-24 lg:self-start">
+        <aside className="min-w-0 space-y-8 lg:col-span-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-1 lg:self-start">
           {/* Servings Control */}
           <section className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
             <div className="flex items-center justify-between">
@@ -739,7 +739,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
         </aside>
 
         {/* Right Scrollable Culinary Column */}
-        <div className="space-y-10 lg:col-span-7">
+        <div className="min-w-0 space-y-10 lg:col-span-7">
           {/* Before You Start (Mise en place) */}
           <section className="rounded-[var(--radius-card)] border border-turmeric/35 bg-turmeric-soft/75 p-6">
             <p className="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">

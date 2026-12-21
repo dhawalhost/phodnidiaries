@@ -203,7 +203,7 @@ export function AddPage({ lang }: { lang: Lang }) {
     const activeIdx = Math.max(0, STAGES.indexOf(job.stage));
     return (
       <div className="pt-8 pb-12 lg:grid lg:grid-cols-12 lg:gap-12">
-        <aside className="hidden lg:col-span-4 lg:block">
+        <aside className="hidden min-w-0 lg:col-span-4 lg:block">
           <div className="sticky top-20 space-y-5">
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
               Kitchen Studio
@@ -215,7 +215,7 @@ export function AddPage({ lang }: { lang: Lang }) {
           </div>
         </aside>
 
-        <section className="mx-auto max-w-xl lg:col-span-8 lg:mx-0 lg:max-w-none">
+        <section className="mx-auto min-w-0 max-w-xl lg:col-span-8 lg:mx-0 lg:max-w-none">
           <div className="rounded-[var(--radius-panel)] border border-line bg-paper p-6 sm:p-10">
             <div className="flex h-14 w-14 items-center justify-center rounded-full border border-turmeric/40 bg-turmeric-soft text-chilli">
               <Icon name="pot" size={28} />
@@ -270,7 +270,7 @@ export function AddPage({ lang }: { lang: Lang }) {
   if (phase === "preview" && draft && job) {
     return (
       <div className="pt-6 pb-12 lg:grid lg:grid-cols-12 lg:gap-12">
-        <aside className="mb-6 lg:col-span-4 lg:mb-0">
+        <aside className="mb-6 min-w-0 lg:col-span-4 lg:mb-0">
           <div className="space-y-4 lg:sticky lg:top-20">
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
               Editorial Review
@@ -353,7 +353,7 @@ export function AddPage({ lang }: { lang: Lang }) {
           </div>
         </aside>
 
-        <section className="space-y-6 lg:col-span-8">
+        <section className="min-w-0 space-y-6 lg:col-span-8">
           {job.safetyWarnings.length > 0 && (
             <div className="rounded-[var(--radius-card)] border border-chilli bg-chilli-soft p-5">
               <p className="flex items-center gap-2 font-semibold text-chilli">
@@ -565,7 +565,7 @@ export function AddPage({ lang }: { lang: Lang }) {
 
   return (
     <div className="pt-6 pb-12 lg:grid lg:grid-cols-12 lg:gap-12">
-      <aside className="reveal lg:col-span-4">
+      <aside className="reveal min-w-0 lg:col-span-4">
         <div className="space-y-6 lg:sticky lg:top-20">
           <div>
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
@@ -605,7 +605,7 @@ export function AddPage({ lang }: { lang: Lang }) {
         </div>
       </aside>
 
-      <section className="reveal reveal-delay-1 mt-6 lg:col-span-8 lg:mt-0">
+      <section className="reveal reveal-delay-1 mt-6 min-w-0 lg:col-span-8 lg:mt-0">
         <form
           onSubmit={(e) => void handleStart(e)}
           className="rounded-[var(--radius-panel)] border border-line bg-paper p-5 sm:p-8"

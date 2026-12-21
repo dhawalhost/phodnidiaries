@@ -196,7 +196,10 @@ const STRINGS = {
     en: "Prototype preview: at launch this opens Amazon India / quick-commerce links with clear affiliate disclosure.",
     hi: "प्रोटोटाइप प्रीव्यू: लॉन्च पर यह स्पष्ट एफिलिएट सूचना के साथ Amazon India / क्विक-कॉमर्स लिंक खोलेगा।",
   },
-  onThisPhone: { en: "Kept on this phone (offline ready) until you log in.", hi: "लॉगिन करने तक इसी फ़ोन पर सेव (ऑफ़लाइन उपलब्ध) रहेगा।" },
+  onThisPhone: {
+    en: "Kept on this device (offline ready) until you log in.",
+    hi: "लॉगिन करने तक यह सूची इसी डिवाइस पर सेव रहेगी (ऑफ़लाइन भी चलेगी)।",
+  },
 
   group_veg: { en: "Vegetables", hi: "सब्ज़ियाँ" },
   group_dairy: { en: "Dairy", hi: "डेयरी" },

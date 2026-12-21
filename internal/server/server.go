@@ -405,19 +405,19 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleModerationQueue(w http.ResponseWriter, _ *http.Request) {
-	var pendingSubs []model.Submission
+	pendingSubs := []model.Submission{}
 	for _, sub := range s.store.ListSubmissions() {
 		if sub.Status == "in_review" {
 			pendingSubs = append(pendingSubs, sub)
 		}
 	}
-	var escalatedEdits []model.EditSuggestion
+	escalatedEdits := []model.EditSuggestion{}
 	for _, e := range s.store.ListEditSuggestions() {
 		if e.Status == "escalated" || e.Status == "pending" {
 			escalatedEdits = append(escalatedEdits, e)
 		}
 	}
-	var openReports []model.Report
+	openReports := []model.Report{}
 	for _, rep := range s.store.ListReports() {
 		if rep.Status == "open" {
 			openReports = append(openReports, rep)

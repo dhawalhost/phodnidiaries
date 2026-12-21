@@ -603,10 +603,10 @@ func (s *PostgresStore) ListRatings(slug string) []model.RatingEntry {
 		ORDER BY rt.created_at DESC
 	`, slug)
 	if err != nil {
-		return nil
+		return []model.RatingEntry{}
 	}
 	defer rows.Close()
-	var out []model.RatingEntry
+	out := []model.RatingEntry{}
 	for rows.Next() {
 		var e model.RatingEntry
 		if err := rows.Scan(&e.RecipeSlug, &e.UserID, &e.UserName, &e.Stars, &e.Note, &e.CreatedAt); err == nil {
@@ -661,7 +661,7 @@ func (s *PostgresStore) ListSubmissions() []model.Submission {
 		return []model.Submission{}
 	}
 	defer rows.Close()
-	var out []model.Submission
+	out := []model.Submission{}
 	for rows.Next() {
 		var sub model.Submission
 		var recRaw, warnRaw, dupRaw, flagRaw []byte
@@ -899,7 +899,7 @@ func (s *PostgresStore) ListEditSuggestions() []model.EditSuggestion {
 		return []model.EditSuggestion{}
 	}
 	defer rows.Close()
-	var out []model.EditSuggestion
+	out := []model.EditSuggestion{}
 	for rows.Next() {
 		var e model.EditSuggestion
 		var befRaw, aftRaw []byte
@@ -1056,7 +1056,7 @@ func (s *PostgresStore) ListReports() []model.Report {
 		return []model.Report{}
 	}
 	defer rows.Close()
-	var out []model.Report
+	out := []model.Report{}
 	for rows.Next() {
 		var rep model.Report
 		if err := rows.Scan(&rep.ID, &rep.RecipeSlug, &rep.RecipeTitle.EN, &rep.RecipeTitle.HI, &rep.ReporterID, &rep.ReporterName, &rep.Reason, &rep.Details, &rep.Status, &rep.CreatedAt); err == nil {

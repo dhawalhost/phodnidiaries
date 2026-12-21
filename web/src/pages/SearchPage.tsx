@@ -74,48 +74,57 @@ export function SearchPage({ lang }: { lang: Lang }) {
     <div className="space-y-4 text-sm">
       <label className="block">
         <span className="font-semibold text-ink">{t(lang, "maxTimeLabel")}</span>
-        <select
-          value={state.maxMin}
-          onChange={(e) => setState({ ...state, maxMin: Number(e.target.value) })}
-          className="mt-1 h-11 w-full rounded-xl border border-line bg-cream px-3"
-        >
-          <option value={0}>{t(lang, "anyOption")}</option>
-          <option value={15}>≤ 15 {t(lang, "min")}</option>
-          <option value={25}>≤ 25 {t(lang, "min")}</option>
-          <option value={30}>≤ 30 {t(lang, "min")}</option>
-          <option value={45}>≤ 45 {t(lang, "min")}</option>
-        </select>
+        <div className="relative mt-1">
+          <select
+            value={state.maxMin}
+            onChange={(e) => setState({ ...state, maxMin: Number(e.target.value) })}
+            className="h-11 w-full appearance-none rounded-xl border border-line bg-cream pl-3 pr-9 outline-none focus:border-chilli"
+          >
+            <option value={0}>{t(lang, "anyOption")}</option>
+            <option value={15}>≤ 15 {t(lang, "min")}</option>
+            <option value={25}>≤ 25 {t(lang, "min")}</option>
+            <option value={30}>≤ 30 {t(lang, "min")}</option>
+            <option value={45}>≤ 45 {t(lang, "min")}</option>
+          </select>
+          <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
+        </div>
       </label>
 
       <label className="block">
         <span className="font-semibold text-ink">{t(lang, "maxDifficulty")}</span>
-        <select
-          value={state.difficulty}
-          onChange={(e) => setState({ ...state, difficulty: Number(e.target.value) })}
-          className="mt-1 h-11 w-full rounded-xl border border-line bg-cream px-3"
-        >
-          <option value={0}>{t(lang, "anyOption")}</option>
-          <option value={1}>{t(lang, "difficulty1")}</option>
-          <option value={2}>
-            {t(lang, "difficulty1")} / {t(lang, "difficulty2")}
-          </option>
-        </select>
+        <div className="relative mt-1">
+          <select
+            value={state.difficulty}
+            onChange={(e) => setState({ ...state, difficulty: Number(e.target.value) })}
+            className="h-11 w-full appearance-none rounded-xl border border-line bg-cream pl-3 pr-9 outline-none focus:border-chilli"
+          >
+            <option value={0}>{t(lang, "anyOption")}</option>
+            <option value={1}>{t(lang, "difficulty1")}</option>
+            <option value={2}>
+              {t(lang, "difficulty1")} / {t(lang, "difficulty2")}
+            </option>
+          </select>
+          <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
+        </div>
       </label>
 
       <label className="block">
         <span className="font-semibold text-ink">{t(lang, "regionLabel")}</span>
-        <select
-          value={state.region}
-          onChange={(e) => setState({ ...state, region: e.target.value })}
-          className="mt-1 h-11 w-full rounded-xl border border-line bg-cream px-3"
-        >
-          <option value="">{t(lang, "anyOption")}</option>
-          {regions.map((reg) => (
-            <option key={reg} value={reg}>
-              {reg}
-            </option>
-          ))}
-        </select>
+        <div className="relative mt-1">
+          <select
+            value={state.region}
+            onChange={(e) => setState({ ...state, region: e.target.value })}
+            className="h-11 w-full appearance-none rounded-xl border border-line bg-cream pl-3 pr-9 outline-none focus:border-chilli"
+          >
+            <option value="">{t(lang, "anyOption")}</option>
+            {regions.map((reg) => (
+              <option key={reg} value={reg}>
+                {reg}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
+        </div>
       </label>
 
       <div className="grid grid-cols-2 gap-3">
@@ -160,7 +169,7 @@ export function SearchPage({ lang }: { lang: Lang }) {
 
       <div className="mt-6 grid gap-8 lg:grid-cols-12">
         {/* Desktop Sticky Filters Sidebar */}
-        <aside className="hidden lg:col-span-4 lg:block">
+        <aside className="hidden min-w-0 lg:col-span-4 lg:block">
           <div className="sticky top-24 space-y-6 rounded-[var(--radius-card)] border border-line bg-paper p-6">
             <div className="flex rounded-full border border-line bg-cream p-1 text-sm font-semibold">
               {[false, true].map((k) => (
@@ -225,7 +234,7 @@ export function SearchPage({ lang }: { lang: Lang }) {
         </aside>
 
         {/* Results / Kitchen Main Column */}
-        <div className="lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           {/* Mobile Segmented Mode Toggle */}
           <div className="flex rounded-full border border-line bg-paper p-1 text-sm font-semibold lg:hidden">
             {[false, true].map((k) => (
@@ -322,7 +331,7 @@ export function SearchPage({ lang }: { lang: Lang }) {
               {t(lang, "filtersBtn")}
               {activeSheetCount > 0 ? ` (${activeSheetCount})` : ""}
             </button>
-            <div className="no-scrollbar flex flex-1 gap-2 overflow-x-auto">
+            <div className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto">
               {FILTERS.map((f) => {
                 const on = filters.includes(f.id);
                 return (
