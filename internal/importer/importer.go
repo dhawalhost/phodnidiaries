@@ -30,7 +30,7 @@ type LLMOverride struct {
 	APIKey   string `json:"-"`        // strictly ephemeral, header-only
 	Model    string `json:"model"`
 	BaseURL  string `json:"baseUrl"`
-	CLI      string `json:"cli"` // allowlisted: claude | gemini | cursor-agent | agy | grok
+	CLI      string `json:"cli"` // allowlisted: claude | codex | gemini | cursor-agent | agy | grok
 }
 
 // Request describes an AI recipe import request.
@@ -45,7 +45,25 @@ type Request struct {
 	LLM          *LLMOverride `json:"-"`
 }
 
-var allowedCLIs = []string{"claude", "gemini", "cursor-agent", "agy", "grok"}
+var allowedCLIs = []string{"claude", "codex", "gemini", "cursor-agent", "agy", "grok"}
+
+// AllowedCLIs returns a copy of the allowlisted subscription CLI binary names.
+func AllowedCLIs() []string {
+	out := make([]string, len(allowedCLIs))
+	copy(out, allowedCLIs)
+	return out
+}
+
+// DetectInstalledCLIs returns the allowlisted subscription CLIs currently found on PATH.
+func DetectInstalledCLIs() []string {
+	detected := []string{}
+	for _, bin := range allowedCLIs {
+		if _, err := exec.LookPath(bin); err == nil {
+			detected = append(detected, bin)
+		}
+	}
+	return detected
+}
 
 // Pipeline runs the 10-step AI import pipeline asynchronously.
 type Pipeline struct {
@@ -63,11 +81,7 @@ func New(s store.Repository) *Pipeline {
 	enableCLI := strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_LOCAL_CLI")), "true")
 	var detected []string
 	if enableCLI {
-		for _, bin := range allowedCLIs {
-			if _, err := exec.LookPath(bin); err == nil {
-				detected = append(detected, bin)
-			}
-		}
+		detected = DetectInstalledCLIs()
 	}
 	return &Pipeline{
 		store:          s,
@@ -438,25 +452,51 @@ func isAllowedCLI(name string) bool {
 	return false
 }
 
-func (p *Pipeline) runLocalCLI(cliName, rawText string) (model.Recipe, []model.ImportFlag, string, error) {
-	if !p.enableLocalCLI {
-		return model.Recipe{}, nil, "", fmt.Errorf("local CLI mode is disabled on this server (set ENABLE_LOCAL_CLI=true for localhost use, or use BYOK / CLI JSON paste)")
+// BuildCLIArgs returns the non-interactive CLI flags for each supported subscription CLI.
+func BuildCLIArgs(cliName, prompt string) []string {
+	switch cliName {
+	case "claude":
+		return []string{"-p", prompt, "--output-format", "text"}
+	case "codex":
+		return []string{"exec", prompt}
+	case "cursor-agent":
+		return []string{"--print", "--output-format", "text", prompt}
+	case "gemini", "agy", "grok":
+		return []string{"-p", prompt}
+	default:
+		return []string{"-p", prompt}
 	}
+}
+
+// RunSubscriptionCLI invokes an allowlisted local subscription CLI in non-interactive mode and returns raw stdout.
+func RunSubscriptionCLI(ctx context.Context, cliName, rawText string) (string, error) {
 	if !isAllowedCLI(cliName) {
-		return model.Recipe{}, nil, "", fmt.Errorf("CLI %q is not in allowlist (%s)", cliName, strings.Join(allowedCLIs, ", "))
+		return "", fmt.Errorf("CLI %q is not in allowlist (%s)", cliName, strings.Join(allowedCLIs, ", "))
 	}
 	binPath, err := exec.LookPath(cliName)
 	if err != nil {
-		return model.Recipe{}, nil, "", fmt.Errorf("CLI %q not found on PATH", cliName)
+		return "", fmt.Errorf("CLI %q not found on PATH", cliName)
+	}
+	args := BuildCLIArgs(cliName, BuildStructuringPrompt(rawText))
+	cmd := exec.CommandContext(ctx, binPath, args...)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("local CLI %s failed: %v", cliName, err)
+	}
+	return string(out), nil
+}
+
+func (p *Pipeline) runLocalCLI(cliName, rawText string) (model.Recipe, []model.ImportFlag, string, error) {
+	if !p.enableLocalCLI {
+		return model.Recipe{}, nil, "", fmt.Errorf("local CLI mode is disabled on this server (set ENABLE_LOCAL_CLI=true for localhost use, or use BYOK / My AI Subscription / local bridge)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binPath, "-p", BuildStructuringPrompt(rawText))
-	out, err := cmd.Output()
+	out, err := RunSubscriptionCLI(ctx, cliName, rawText)
 	if err != nil {
-		return model.Recipe{}, nil, cliName, fmt.Errorf("local CLI %s failed: %v", cliName, err)
+		return model.Recipe{}, nil, cliName, err
 	}
-	parsed, flags, err := p.parseStructuredRecipeJSON(string(out))
+	parsed, flags, err := p.parseStructuredRecipeJSON(out)
 	return parsed, flags, cliName, err
 }
 

@@ -69,4 +69,6 @@ export const DEFAULT_AI_SETTINGS: UserAISettings = {
   model: "",
   baseUrl: "",
   cli: "claude",
+  bridgeUrl: "http://127.0.0.1:43115",
+  bridgeToken: "",
 };

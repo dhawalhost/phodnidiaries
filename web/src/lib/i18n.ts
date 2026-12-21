@@ -220,9 +220,36 @@ const STRINGS = {
   methodPhoto: { en: "Photo", hi: "फ़ोटो" },
   methodWebsite: { en: "Website link", hi: "वेबसाइट लिंक" },
   methodVideo: { en: "Video link", hi: "वीडियो लिंक" },
-  methodCLI: { en: "CLI / Chat JSON", hi: "CLI / चैट JSON" },
-  copyPromptBtn: { en: "Copy prompt for my CLI", hi: "मेरे CLI के लिए प्रॉम्प्ट कॉपी करें" },
-  promptCopied: { en: "Prompt copied! Paste into claude / cursor-agent / grok / gemini / agy, then paste JSON below.", hi: "प्रॉम्प्ट कॉपी हुआ! इसे अपने CLI में चलाएँ और नीचे JSON पेस्ट करें।" },
+  methodCLI: { en: "My AI Subscription", hi: "मेरा AI सब्सक्रिप्शन" },
+  copyPromptBtn: { en: "Copy prompt only", hi: "केवल प्रॉम्प्ट कॉपी करें" },
+  promptCopied: {
+    en: "Prompt copied — paste into your AI app, then paste the JSON reply below.",
+    hi: "प्रॉम्प्ट कॉपी हो गया — अपने AI ऐप में पेस्ट करें, फिर मिला JSON नीचे पेस्ट करें।",
+  },
+  subStep1: { en: "01 · Rough recipe or link", hi: "01 · कच्ची रेसिपी या लिंक" },
+  subStep2: { en: "02 · Open in your subscribed AI", hi: "02 · अपने AI सब्सक्रिप्शन में खोलें" },
+  subStep2Hint: {
+    en: "Copies the formatting prompt and opens your AI tab. Send it, then copy the JSON reply.",
+    hi: "प्रॉम्प्ट कॉपी कर आपका AI टैब खोलेगा। भेजें और मिला JSON कॉपी करें।",
+  },
+  subStep3: { en: "03 · Paste JSON reply", hi: "03 · मिला JSON पेस्ट करें" },
+  pasteAndImportBtn: {
+    en: "Paste from clipboard & import",
+    hi: "क्लिपबोर्ड से पेस्ट कर इम्पोर्ट करें",
+  },
+  subOpenedNotice: {
+    en: "Prompt copied & {provider} opened — hit Send, copy the JSON reply, then tap Paste & import below.",
+    hi: "प्रॉम्प्ट कॉपी हुआ और {provider} खुला — भेजें, मिला JSON कॉपी करें और नीचे पेस्ट करें।",
+  },
+  jsonReadyBadge: { en: "Valid JSON ready", hi: "सही JSON तैयार" },
+  clipboardReadErr: {
+    en: "Clipboard access was blocked — paste the JSON manually in the box below.",
+    hi: "क्लिपबोर्ड एक्सेस नहीं मिला — कृपया नीचे बॉक्स में JSON मैन्युअली पेस्ट करें।",
+  },
+  clipboardNotJson: {
+    en: "Clipboard does not contain a JSON recipe yet — copy the AI reply first.",
+    hi: "क्लिपबोर्ड में अभी JSON रेसिपी नहीं है — पहले AI का जवाब कॉपी करें।",
+  },
   aiSettingsTitle: { en: "AI import engine (Your settings)", hi: "AI इम्पोर्ट इंजन (आपकी सेटिंग)" },
   aiSettingsSub: {
     en: "Use the built-in parser, bring your own API key (stored only in this browser), or connect a local CLI.",
@@ -230,7 +257,15 @@ const STRINGS = {
   },
   aiModeDefault: { en: "Built-in", hi: "डिफ़ॉल्ट" },
   aiModeBYOK: { en: "My API Key", hi: "मेरी API कुंजी" },
-  aiModeCLI: { en: "My CLI", hi: "मेरा CLI" },
+  aiModeCLI: { en: "Subscription CLI", hi: "सब्सक्रिप्शन CLI" },
+  bridgeTitle: { en: "Connect Local Bridge", hi: "लोकल ब्रिज जोड़ें" },
+  bridgeSub: {
+    en: "Run `./bin/phodni bridge` (or `make bridge`) on your laptop to connect your logged-in subscription CLI even to a hosted web app. No database needed.",
+    hi: "अपने लैपटॉप पर `./bin/phodni bridge` चलाकर अपने सब्सक्रिप्शन CLI को होस्टेड ऐप से जोड़ें। डेटाबेस की ज़रूरत नहीं।",
+  },
+  bridgeTestBtn: { en: "Test & detect CLIs", hi: "जाँचें और CLI खोजें" },
+  bridgeConnected: { en: "Connected", hi: "कनेक्टेड" },
+  bridgeError: { en: "Could not reach bridge", hi: "ब्रिज से कनेक्ट नहीं हो सका" },
   aiKeyPrivacy: {
     en: "Saved only in your browser localStorage. Sent over HTTPS per import and never stored on our server.",
     hi: "केवल आपके ब्राउज़र में सेव होती है। हमारे सर्वर पर कभी सेव नहीं की जाती।",
@@ -241,8 +276,8 @@ const STRINGS = {
     hi: "मिले लोकल CLI (लोकलहोस्ट पर ENABLE_LOCAL_CLI=true ज़रूरी)।",
   },
   aiCliHostedNote: {
-    en: "Local CLI execution is disabled on hosted servers. Use 'My API Key' above, or use 'CLI / Chat JSON' on the Add screen (copy prompt → paste JSON).",
-    hi: "होस्टेड सर्वर पर लोकल CLI बंद रहता है। ऊपर 'मेरी API कुंजी' या जोड़ें स्क्रीन पर 'CLI / चैट JSON' इस्तेमाल करें।",
+    en: "Local CLI execution is disabled on hosted servers. Use 'My API Key' above, or use 'My AI Subscription' on the Add screen (open Claude/ChatGPT/Gemini/Grok → paste JSON).",
+    hi: "होस्टेड सर्वर पर लोकल CLI बंद रहता है। ऊपर 'मेरी API कुंजी' या जोड़ें स्क्रीन पर 'मेरा AI सब्सक्रिप्शन' इस्तेमाल करें।",
   },
   configureAI: { en: "Configure AI", hi: "AI सेट करें" },
   loadSampleEN: { en: "Try English sample", hi: "अंग्रेज़ी सैंपल भरें" },

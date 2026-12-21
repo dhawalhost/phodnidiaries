@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dhawalhost/phodnidiaries/internal/bridge"
 	"github.com/dhawalhost/phodnidiaries/internal/importer"
 	"github.com/dhawalhost/phodnidiaries/internal/server"
 	"github.com/dhawalhost/phodnidiaries/internal/store"
@@ -17,6 +18,14 @@ import (
 )
 
 func main() {
+	// Standalone companion bridge: runs on user's laptop with ZERO database config needed.
+	if len(os.Args) > 1 && os.Args[1] == "bridge" {
+		if err := bridge.Run(os.Getenv("BRIDGE_PORT"), os.Getenv("BRIDGE_TOKEN")); err != nil {
+			log.Fatalf("bridge failed: %v", err)
+		}
+		return
+	}
+
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		log.Fatal("DATABASE_URL is required (e.g. local docker-compose Postgres or Supabase Mumbai connection string). See .env.example")

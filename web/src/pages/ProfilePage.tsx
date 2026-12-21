@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import {
+  checkBridgeHealth,
   expireEdit,
   fetchEdits,
   fetchModerationQueue,
@@ -22,6 +23,15 @@ import {
   type Submission,
 } from "../lib/types";
 
+const CLI_LABELS: Record<string, string> = {
+  claude: "Claude (Pro / Max)",
+  codex: "Codex (ChatGPT Plus / Pro)",
+  gemini: "Gemini (Google AI)",
+  "cursor-agent": "Cursor (Pro)",
+  agy: "Antigravity",
+  grok: "Grok",
+};
+
 export function ProfilePage({ lang }: { lang: Lang }) {
   const { personaId, setPersonaId, user, refresh, localCliEnabled, availableClis, aiSettings, setAiSettings } = useApp();
   const [params, setParams] = useSearchParams();
@@ -32,6 +42,28 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [bridgeClis, setBridgeClis] = useState<string[]>([]);
+  const [bridgeStatus, setBridgeStatus] = useState<"idle" | "checking" | "ok" | "error">("idle");
+  const [bridgeErr, setBridgeErr] = useState<string | null>(null);
+
+  const detectedClis = bridgeClis.length > 0 ? bridgeClis : localCliEnabled ? availableClis : [];
+
+  async function handleTestBridge() {
+    setBridgeStatus("checking");
+    setBridgeErr(null);
+    try {
+      const url = aiSettings.bridgeUrl?.trim() || "http://127.0.0.1:43115";
+      const res = await checkBridgeHealth(url);
+      setBridgeClis(res.clis);
+      setBridgeStatus("ok");
+      if (res.clis.length > 0 && !res.clis.includes(aiSettings.cli)) {
+        setAiSettings({ ...aiSettings, cli: res.clis[0] });
+      }
+    } catch (e) {
+      setBridgeStatus("error");
+      setBridgeErr(e instanceof Error ? e.message : t(lang, "bridgeError"));
+    }
+  }
 
   const loadData = useCallback(async () => {
     try {
@@ -238,32 +270,74 @@ export function ProfilePage({ lang }: { lang: Lang }) {
             )}
 
             {aiSettings.mode === "cli" && (
-              <div className="mt-4 text-sm">
-                {localCliEnabled && availableClis.length > 0 ? (
-                  <>
+              <div className="mt-4 space-y-4 text-sm">
+                {detectedClis.length > 0 ? (
+                  <div>
                     <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "aiCliLocalNote")}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {availableClis.map((cli) => (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {detectedClis.map((cli) => (
                         <button
                           key={cli}
                           type="button"
                           onClick={() => setAiSettings({ ...aiSettings, cli })}
-                          className={`rounded-full border px-3.5 py-1.5 font-mono-num text-xs font-semibold transition-colors ${
+                          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                             aiSettings.cli === cli
                               ? "border-leaf bg-leaf-soft text-leaf"
                               : "border-line bg-cream/60 text-ink hover:border-ink"
                           }`}
                         >
-                          {cli}
+                          {CLI_LABELS[cli] ?? cli}
                         </button>
                       ))}
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <p className="rounded-xl border border-turmeric/40 bg-turmeric-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink">
                     {t(lang, "aiCliHostedNote")}
                   </p>
                 )}
+
+                <div className="space-y-2.5 border-t border-line pt-4">
+                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                    {t(lang, "bridgeTitle")}
+                  </p>
+                  <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "bridgeSub")}</p>
+                  <input
+                    type="url"
+                    value={aiSettings.bridgeUrl ?? "http://127.0.0.1:43115"}
+                    onChange={(e) => setAiSettings({ ...aiSettings, bridgeUrl: e.target.value })}
+                    placeholder="http://127.0.0.1:43115"
+                    className="font-mono-num h-10 w-full rounded-xl border border-line bg-cream/50 px-3 text-xs outline-none focus:border-chilli focus:bg-paper"
+                  />
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={aiSettings.bridgeToken ?? ""}
+                    onChange={(e) => setAiSettings({ ...aiSettings, bridgeToken: e.target.value })}
+                    placeholder="Pairing token (phb_...)"
+                    className="font-mono-num h-10 w-full rounded-xl border border-line bg-cream/50 px-3 text-xs outline-none focus:border-chilli focus:bg-paper"
+                  />
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleTestBridge()}
+                      disabled={bridgeStatus === "checking"}
+                      className="press-tactile h-9 rounded-full border border-ink bg-paper px-4 text-xs font-semibold text-ink hover:bg-ink hover:text-paper disabled:opacity-60"
+                    >
+                      {t(lang, "bridgeTestBtn")}
+                    </button>
+                    {bridgeStatus === "ok" && (
+                      <span className="text-xs font-semibold text-leaf">
+                        {t(lang, "bridgeConnected")} · {bridgeClis.length > 0 ? bridgeClis.join(", ") : "0 CLIs"}
+                      </span>
+                    )}
+                    {bridgeStatus === "error" && (
+                      <span className="text-xs font-medium text-chilli">
+                        {bridgeErr || t(lang, "bridgeError")}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>

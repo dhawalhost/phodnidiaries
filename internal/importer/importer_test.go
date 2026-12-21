@@ -1,6 +1,7 @@
 package importer_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -160,5 +161,26 @@ func TestLocalCLIDisabledByDefault(t *testing.T) {
 	})
 	if job.Stage != "error" || !strings.Contains(job.Error, "ENABLE_LOCAL_CLI=true") {
 		t.Fatalf("expected CLI disabled error, got stage=%s err=%s", job.Stage, job.Error)
+	}
+}
+
+func TestBuildCLIArgsAndAllowlist(t *testing.T) {
+	prompt := "TEST_PROMPT"
+	cases := map[string][]string{
+		"claude":       {"-p", prompt, "--output-format", "text"},
+		"codex":        {"exec", prompt},
+		"gemini":       {"-p", prompt},
+		"cursor-agent": {"--print", "--output-format", "text", prompt},
+		"agy":          {"-p", prompt},
+		"grok":         {"-p", prompt},
+	}
+	for cli, want := range cases {
+		got := importer.BuildCLIArgs(cli, prompt)
+		if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+			t.Fatalf("%s args mismatch: got %v, want %v", cli, got, want)
+		}
+	}
+	if _, err := importer.RunSubscriptionCLI(context.Background(), "bash", "evil"); err == nil || !strings.Contains(err.Error(), "allowlist") {
+		t.Fatalf("expected allowlist error for bash, got %v", err)
 	}
 }

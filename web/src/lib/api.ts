@@ -65,6 +65,14 @@ export async function rateRecipe(slug: string, payload: { userId: string; userNa
   });
 }
 
+export async function checkBridgeHealth(bridgeUrl: string): Promise<{ ok: boolean; clis: string[] }> {
+  const base = bridgeUrl.trim().replace(/\/+$/, "");
+  const res = await fetch(`${base}/health`);
+  if (!res.ok) throw new Error(`Bridge returned HTTP ${res.status}`);
+  const data = (await res.json()) as { ok?: boolean; clis?: string[] };
+  return { ok: Boolean(data.ok), clis: Array.isArray(data.clis) ? data.clis : [] };
+}
+
 export async function startImport(payload: {
   sourceType: "text" | "photo" | "website" | "video" | "json";
   rawText?: string;
@@ -76,6 +84,42 @@ export async function startImport(payload: {
 }): Promise<ImportJob> {
   const { aiSettings, ...body } = payload;
   const headers: Record<string, string> = {};
+
+  // Hosted companion bridge path: call user's local subscription CLI on 127.0.0.1, then send structured JSON to Go.
+  if (
+    body.sourceType !== "json" &&
+    aiSettings?.mode === "cli" &&
+    aiSettings.bridgeToken?.trim() &&
+    aiSettings.cli
+  ) {
+    const base = (aiSettings.bridgeUrl?.trim() || "http://127.0.0.1:43115").replace(/\/+$/, "");
+    const bridgeRes = await fetch(`${base}/structure`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${aiSettings.bridgeToken.trim()}`,
+      },
+      body: JSON.stringify({
+        cli: aiSettings.cli,
+        rawText: body.rawText || body.url || "",
+      }),
+    });
+    if (!bridgeRes.ok) {
+      const errData = (await bridgeRes.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error || `Local bridge failed (HTTP ${bridgeRes.status})`);
+    }
+    const structured = (await bridgeRes.json()) as { rawJson: string };
+    return jsonFetch<ImportJob>("/api/imports", {
+      method: "POST",
+      headers: { "X-LLM-Mode": "json" },
+      body: JSON.stringify({
+        ...body,
+        sourceType: "json",
+        rawText: structured.rawJson,
+      }),
+    });
+  }
+
   if (body.sourceType === "json") {
     headers["X-LLM-Mode"] = "json";
   } else if (aiSettings && aiSettings.mode !== "default") {

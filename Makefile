@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test run run-local run-hotswap dev dev-go dev-web deploy-ui migrate db-up db-down
+.PHONY: help build test run run-local run-hotswap bridge dev dev-go dev-web deploy-ui migrate db-up db-down
 
 UI_RELEASES_DIR ?= /tmp/phodni-ui/releases
 UI_CURRENT_LINK ?= /tmp/phodni-ui/current
@@ -19,8 +19,11 @@ test: ## Run frontend (Vitest) and Go tests
 run: build ## Load .env, build, and run server (embedded UI)
 	@$(ENV_LOAD); ./bin/phodni
 
-run-local: build ## Load .env, build, and run with local CLIs enabled (claude/gemini/cursor-agent/agy/grok)
+run-local: build ## Load .env, build, and run with local subscription CLIs (claude/codex/gemini/cursor-agent/agy/grok)
 	@$(ENV_LOAD); ENABLE_LOCAL_CLI=true ./bin/phodni
+
+bridge: ## Run localhost subscription-AI companion bridge (no database needed)
+	go run ./cmd/phodni bridge
 
 run-hotswap: ## Load .env and run with WEB_DIST_DIR symlink for zero-restart UI updates
 	@if [ ! -e "$(UI_CURRENT_LINK)" ]; then $(MAKE) deploy-ui; fi

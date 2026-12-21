@@ -255,6 +255,8 @@ export type UserAISettings = {
   model: string;
   baseUrl: string;
   cli: string;
+  bridgeUrl?: string;
+  bridgeToken?: string;
 };
 
 export type SuggestionItem = {

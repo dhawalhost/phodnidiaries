@@ -48,12 +48,60 @@ const METHODS: { id: "text" | "photo" | "website" | "video" | "json"; label: Str
 
 const STAGES: ImportJob["stage"][] = ["reading", "structuring", "nutrition", "translating"];
 
+type SubProvider = {
+  id: "claude" | "chatgpt" | "gemini" | "grok";
+  label: string;
+  plan: string;
+  url: (prompt: string) => string;
+};
+
+const SUBSCRIPTION_PROVIDERS: SubProvider[] = [
+  {
+    id: "claude",
+    label: "Claude",
+    plan: "Pro / Max / Free",
+    url: (p) => (p.length <= 1800 ? `https://claude.ai/new?q=${encodeURIComponent(p)}` : "https://claude.ai/new"),
+  },
+  {
+    id: "chatgpt",
+    label: "ChatGPT",
+    plan: "Plus / Pro / Free",
+    url: (p) => (p.length <= 1800 ? `https://chatgpt.com/?q=${encodeURIComponent(p)}` : "https://chatgpt.com/"),
+  },
+  {
+    id: "gemini",
+    label: "Gemini",
+    plan: "Google AI / Free",
+    url: () => "https://gemini.google.com/app",
+  },
+  {
+    id: "grok",
+    label: "Grok",
+    plan: "SuperGrok / X",
+    url: (p) => (p.length <= 1800 ? `https://grok.com/?q=${encodeURIComponent(p)}` : "https://grok.com/"),
+  },
+];
+
+function extractJsonObject(text: string): boolean {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return false;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    return Boolean(parsed && typeof parsed === "object" && !Array.isArray(parsed));
+  } catch {
+    return false;
+  }
+}
+
 export function AddPage({ lang }: { lang: Lang }) {
   const navigate = useNavigate();
   const { ingMap, mlPer, user, requireAuth, llmConfigured, llmProvider, aiSettings } = useApp();
 
   const [method, setMethod] = useState<"text" | "photo" | "website" | "video" | "json">("text");
   const [rawText, setRawText] = useState("");
+  const [subSource, setSubSource] = useState("");
+  const [launchedProvider, setLaunchedProvider] = useState<string | null>(null);
   const [cliPromptCopied, setCliPromptCopied] = useState(false);
   const [url, setUrl] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
@@ -99,20 +147,19 @@ export function AddPage({ lang }: { lang: Lang }) {
     aiSettings.mode === "byok"
       ? `BYOK · ${aiSettings.provider}${aiSettings.model ? ` (${aiSettings.model})` : ""}`
       : aiSettings.mode === "cli"
-        ? `Local CLI · ${aiSettings.cli}`
+        ? `Subscription CLI · ${aiSettings.cli}${aiSettings.bridgeToken?.trim() ? " (bridge)" : ""}`
         : llmConfigured
           ? `Server AI · ${llmProvider}`
           : "Local parser";
 
-  async function handleStart(e: React.FormEvent) {
-    e.preventDefault();
+  async function runImport(overrideRawText?: string) {
     if (!requireAuth()) return;
     setError(null);
     setPhase("progress");
     try {
       const created = await startImport({
         sourceType: method,
-        rawText,
+        rawText: overrideRawText ?? rawText,
         url,
         photoDataUrl,
         lang,
@@ -128,6 +175,11 @@ export function AddPage({ lang }: { lang: Lang }) {
       setError(err instanceof Error ? err.message : "Could not start import");
       setPhase("input");
     }
+  }
+
+  async function handleStart(e: React.FormEvent) {
+    e.preventDefault();
+    await runImport();
   }
 
   function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -162,16 +214,49 @@ export function AddPage({ lang }: { lang: Lang }) {
     }
   }
 
+  function buildSubscriptionPrompt() {
+    return `Convert this recipe into STRICT JSON ONLY (no markdown prose) matching {"title":{"en":"","hi":""},"description":{"en":"","hi":""},"region":{"en":"Indian Home Cooking","hi":"भारतीय घरेलू रसोई"},"baseServings":2,"prepMin":10,"cookMin":15,"difficulty":1,"utensils":[{"en":"","hi":""}],"beforeYouStart":[{"en":"","hi":""}],"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"","qty":1,"unit":"tsp","flagged":false}]}],"steps":[{"text":{"en":"","hi":""},"look":{"en":"","hi":""},"fixes":[{"en":"","hi":""}],"timerSec":0}]}. Keep all quantities faithful; flag vague amounts (flagged:true). Recipe:\n${subSource.trim() || SAMPLE_EN}`;
+  }
+
+  function launchProvider(provider: SubProvider) {
+    setError(null);
+    const prompt = buildSubscriptionPrompt();
+    // Open tab synchronously inside the click handler so mobile Safari / Chrome popup blockers allow it.
+    window.open(provider.url(prompt), "_blank", "noopener,noreferrer");
+    setLaunchedProvider(provider.label);
+    void navigator.clipboard?.writeText(prompt).catch(() => undefined);
+  }
+
   async function copyCLIPrompt() {
-    const prompt = `Convert this recipe into STRICT JSON ONLY matching {"title":{"en":"","hi":""},"description":{"en":"","hi":""},"region":{"en":"Indian Home Cooking","hi":"भारतीय घरेलू रसोई"},"baseServings":2,"prepMin":10,"cookMin":15,"difficulty":1,"utensils":[{"en":"","hi":""}],"beforeYouStart":[{"en":"","hi":""}],"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"","qty":1,"unit":"tsp","flagged":false}]}],"steps":[{"text":{"en":"","hi":""},"look":{"en":"","hi":""},"fixes":[{"en":"","hi":""}],"timerSec":0}]}. Keep all quantities faithful; flag vague amounts (flagged:true). Recipe:\n${rawText || SAMPLE_EN}`;
+    const prompt = buildSubscriptionPrompt();
     try {
       await navigator.clipboard.writeText(prompt);
       setCliPromptCopied(true);
+      setLaunchedProvider(null);
       setTimeout(() => setCliPromptCopied(false), 3500);
     } catch {
       setError("Could not copy to clipboard — please allow clipboard access.");
     }
   }
+
+  async function pasteAndImport() {
+    setError(null);
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      setError(t(lang, "clipboardReadErr"));
+      return;
+    }
+    if (!extractJsonObject(text)) {
+      setError(t(lang, "clipboardNotJson"));
+      return;
+    }
+    setRawText(text);
+    await runImport(text);
+  }
+
+  const jsonReady = useMemo(() => extractJsonObject(rawText), [rawText]);
 
   const EngineCard = (
     <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
@@ -187,7 +272,7 @@ export function AddPage({ lang }: { lang: Lang }) {
           ? "Your key stays inside this browser and is never stored on the server."
           : aiSettings.mode === "cli"
             ? "Runs your local CLI agent directly on localhost."
-            : "Bring your own API key or local CLI anytime from your profile."}
+            : "Use the My AI Subscription tab with Claude, ChatGPT, Gemini, or Grok at zero API cost."}
       </p>
       <Link
         to={href(lang, "/profile")}
@@ -614,18 +699,18 @@ export function AddPage({ lang }: { lang: Lang }) {
             <h2 className="font-display text-2xl text-ink">
               {t(lang, METHODS.find((m) => m.id === method)?.label ?? "methodText")}
             </h2>
-            {method === "text" && (
+            {(method === "text" || method === "json") && (
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setRawText(SAMPLE_EN)}
+                  onClick={() => (method === "json" ? setSubSource(SAMPLE_EN) : setRawText(SAMPLE_EN))}
                   className="rounded-full border border-line bg-cream px-3 py-1 text-xs font-semibold text-ink hover:border-ink"
                 >
                   {t(lang, "loadSampleEN")}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRawText(SAMPLE_HI)}
+                  onClick={() => (method === "json" ? setSubSource(SAMPLE_HI) : setRawText(SAMPLE_HI))}
                   className="rounded-full border border-line bg-cream px-3 py-1 text-xs font-semibold text-ink hover:border-ink"
                 >
                   {t(lang, "loadSampleHI")}
@@ -718,31 +803,98 @@ export function AddPage({ lang }: { lang: Lang }) {
           )}
 
           {method === "json" && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-cream/60 p-4">
-                <p className="max-w-md text-xs leading-relaxed text-ink-soft">
-                  Run the prompt in Claude Code, Cursor, Gemini CLI, or any chat tool, then paste the JSON reply below.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void copyCLIPrompt()}
-                  className="press-tactile h-10 shrink-0 rounded-full border border-ink bg-paper px-4 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
-                >
-                  {t(lang, "copyPromptBtn")}
-                </button>
+            <div className="space-y-6">
+              {/* Step 01: Rough recipe input */}
+              <div className="space-y-2">
+                <label htmlFor="sub-source-input" className="block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                  {t(lang, "subStep1")}
+                </label>
+                <textarea
+                  id="sub-source-input"
+                  rows={5}
+                  value={subSource}
+                  onChange={(e) => setSubSource(e.target.value)}
+                  placeholder={"My Mother's Dal\nServes 4\nIngredients:\n- 1 cup toor dal\n- some oil\n- salt to taste\nSteps:\n1. Pressure cook 3 whistles..."}
+                  className="w-full rounded-2xl border border-line bg-cream/40 p-4 text-sm leading-relaxed text-ink outline-none transition-colors focus:border-chilli focus:bg-paper"
+                />
               </div>
-              {cliPromptCopied && (
-                <p className="rounded-xl border border-leaf/30 bg-leaf-soft px-4 py-2 text-xs font-semibold text-leaf">
-                  {t(lang, "promptCopied")}
-                </p>
-              )}
-              <textarea
-                rows={10}
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                placeholder={'Paste the JSON returned by your CLI / Chat here, e.g.:\n{"title":{"en":"...","hi":"..."},"baseServings":2,"groups":[...],"steps":[...]}'}
-                className="font-mono-num w-full rounded-2xl border border-line bg-cream/40 p-4 text-xs leading-relaxed text-ink outline-none focus:border-chilli focus:bg-paper"
-              />
+
+              {/* Step 02: Launch subscribed AI */}
+              <div className="space-y-3 border-t border-line pt-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                    {t(lang, "subStep2")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void copyCLIPrompt()}
+                    className="text-xs font-semibold text-chilli underline underline-offset-4 hover:text-chilli-dark"
+                  >
+                    {t(lang, "copyPromptBtn")}
+                  </button>
+                </div>
+                <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "subStep2Hint")}</p>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {SUBSCRIPTION_PROVIDERS.map((provider) => (
+                    <button
+                      key={provider.id}
+                      type="button"
+                      onClick={() => launchProvider(provider)}
+                      className="press-tactile flex flex-col items-start rounded-xl border border-line-strong bg-cream/60 px-3.5 py-3 text-left transition-colors hover:border-chilli hover:bg-chilli-soft/50"
+                    >
+                      <span className="flex w-full items-center justify-between gap-1 text-sm font-semibold text-ink">
+                        {provider.label}
+                        <Icon name="chevron-right" size={14} className="text-ink-soft" />
+                      </span>
+                      <span className="mt-0.5 text-[0.7rem] text-ink-soft">{provider.plan}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {launchedProvider && (
+                  <p className="rounded-xl border border-leaf/30 bg-leaf-soft px-4 py-2.5 text-xs leading-relaxed font-medium text-leaf">
+                    {t(lang, "subOpenedNotice").replace("{provider}", launchedProvider)}
+                  </p>
+                )}
+                {cliPromptCopied && (
+                  <p className="rounded-xl border border-leaf/30 bg-leaf-soft px-4 py-2.5 text-xs font-medium text-leaf">
+                    {t(lang, "promptCopied")}
+                  </p>
+                )}
+              </div>
+
+              {/* Step 03: Paste JSON reply */}
+              <div className="space-y-2.5 border-t border-line pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="sub-json-input" className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                    {t(lang, "subStep3")}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {jsonReady && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-leaf/30 bg-leaf-soft px-2.5 py-0.5 text-[0.7rem] font-semibold text-leaf">
+                        <Icon name="check" size={12} />
+                        {t(lang, "jsonReadyBadge")}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void pasteAndImport()}
+                      className="press-tactile h-9 shrink-0 rounded-full border border-ink bg-paper px-3.5 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
+                    >
+                      {t(lang, "pasteAndImportBtn")}
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="sub-json-input"
+                  rows={8}
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                  placeholder={'{"title":{"en":"...","hi":"..."},"baseServings":2,"groups":[...],"steps":[...]}'}
+                  className="font-mono-num w-full rounded-2xl border border-line bg-cream/40 p-4 text-xs leading-relaxed text-ink outline-none focus:border-chilli focus:bg-paper"
+                />
+              </div>
             </div>
           )}
 
