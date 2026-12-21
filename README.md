@@ -16,33 +16,32 @@ Built as a **Go (`net/http` + `pgx/v5`) server**, **PostgreSQL database (Supabas
 
 ## Local development
 
-Requirements: **Go 1.25+**, **Node.js 20+**, and **PostgreSQL** (Supabase or local Docker).
+Requirements: **Go 1.25+**, **Node.js 20+**, and **PostgreSQL** (Supabase or local Docker). All `make` run/dev/migrate targets automatically load `.env`.
 
 ```bash
 # 1. Configure environment (local Docker Postgres or Supabase Mumbai)
 cp .env.example .env
-set -a && source .env && set +a
 
 # 2. Optional: start local Postgres 16 (auto-runs migrations/ on first boot)
 make db-up
 
-# 3. Build frontend + Go binary
-make build
-
-# 4. Run migrations against DATABASE_URL (safe to re-run; idempotent)
+# 3. Run idempotent migrations against DATABASE_URL
 make migrate
 
-# 5. Start the server
-./bin/phodni
+# 4. Run locally (pick the workflow you want):
+make help          # list all commands
+make run-local     # build single binary + enable local AI CLIs (claude/gemini/cursor-agent/agy/grok)
+make run-hotswap   # run Go with WEB_DIST_DIR symlink so `make deploy-ui` updates UI with zero restart
+make dev           # run Go (:8080) + Vite HMR (:5173) together
 ```
 
 ## Zero-restart UI deploy
 
 ```bash
-# Run server pointing at the symlink
-WEB_DIST_DIR=/tmp/phodni-ui/current ./bin/phodni
+# Terminal 1: start Go server pointing at the symlink
+make run-hotswap
 
-# Later, deploy a new React/Vite build without rebuilding or restarting Go:
+# Terminal 2: deploy UI changes without rebuilding or restarting Go
 make deploy-ui
 ```
 
