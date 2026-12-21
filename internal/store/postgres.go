@@ -75,7 +75,7 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func (s *PostgresStore) bg() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), 10*time.Second)
+	return context.WithTimeout(context.Background(), 20*time.Second)
 }
 
 func (s *PostgresStore) Ingredients() []model.Ingredient {
@@ -92,7 +92,6 @@ func (s *PostgresStore) Ingredients() []model.Ingredient {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
 
 	var list []model.Ingredient
 	byID := make(map[string]int)
@@ -126,9 +125,9 @@ func (s *PostgresStore) Ingredients() []model.Ingredient {
 		byID[ing.ID] = len(list)
 		list = append(list, ing)
 	}
+	rows.Close()
 
 	if aRows, err := s.pool.Query(ctx, `SELECT ingredient_id, alias FROM ingredient_aliases`); err == nil {
-		defer aRows.Close()
 		for aRows.Next() {
 			var id, alias string
 			if err := aRows.Scan(&id, &alias); err == nil {
@@ -137,10 +136,10 @@ func (s *PostgresStore) Ingredients() []model.Ingredient {
 				}
 			}
 		}
+		aRows.Close()
 	}
 
 	if mRows, err := s.pool.Query(ctx, `SELECT ingredient_id, unit, grams_per_unit FROM measures WHERE ingredient_id IS NOT NULL AND grams_per_unit IS NOT NULL`); err == nil {
-		defer mRows.Close()
 		for mRows.Next() {
 			var id, unit string
 			var g float64
@@ -150,6 +149,7 @@ func (s *PostgresStore) Ingredients() []model.Ingredient {
 				}
 			}
 		}
+		mRows.Close()
 	}
 
 	return list
@@ -353,12 +353,164 @@ func (s *PostgresStore) ListPublishedRecipes(includeHidden bool) []model.Enriche
 	}
 	rows.Close()
 
+	if len(pairs) == 0 {
+		return []model.EnrichedRecipe{}
+	}
+
+	idxByID := make(map[string]int, len(pairs))
+	utENByID := make(map[string][]string, len(pairs))
+	utHIByID := make(map[string][]string, len(pairs))
+	prepENByID := make(map[string][]string, len(pairs))
+	prepHIByID := make(map[string][]string, len(pairs))
+	groupIdxByID := make(map[string]map[int]int, len(pairs))
+	for i := range pairs {
+		idxByID[pairs[i].id] = i
+		groupIdxByID[pairs[i].id] = make(map[int]int)
+	}
+
+	// Batched query 2: all translations for published recipes
+	if tRows, err := s.pool.Query(ctx, `
+		SELECT t.recipe_id::text, t.lang, t.title, t.description, t.utensils, t.before_you_start, t.auto_translated
+		FROM recipe_translations t
+		JOIN recipes r ON r.id = t.recipe_id
+		WHERE r.status = 'published' AND ($1 OR NOT r.is_hidden)
+	`, includeHidden); err == nil {
+		for tRows.Next() {
+			var rid, lang, title, desc string
+			var utRaw, prepRaw []byte
+			var auto bool
+			if err := tRows.Scan(&rid, &lang, &title, &desc, &utRaw, &prepRaw, &auto); err != nil {
+				continue
+			}
+			i, ok := idxByID[rid]
+			if !ok {
+				continue
+			}
+			if auto {
+				pairs[i].r.AutoTranslated = true
+			}
+			if lang == "hi" {
+				pairs[i].r.Title.HI = title
+				pairs[i].r.Description.HI = desc
+				var u, p []string
+				_ = json.Unmarshal(utRaw, &u)
+				_ = json.Unmarshal(prepRaw, &p)
+				utHIByID[rid] = u
+				prepHIByID[rid] = p
+			} else {
+				pairs[i].r.Title.EN = title
+				pairs[i].r.Description.EN = desc
+				var u, p []string
+				_ = json.Unmarshal(utRaw, &u)
+				_ = json.Unmarshal(prepRaw, &p)
+				utENByID[rid] = u
+				prepENByID[rid] = p
+			}
+		}
+		tRows.Close()
+	}
+
+	// Batched query 3: all recipe ingredients
+	if iRows, err := s.pool.Query(ctx, `
+		SELECT ri.recipe_id::text, ri.group_order, ri.group_name_en, ri.group_name_hi,
+		       ri.ingredient_id, ri.raw_name, ri.qty, ri.unit,
+		       ri.note_en, ri.note_hi, ri.sub_en, ri.sub_hi,
+		       ri.is_to_taste, ri.is_optional, ri.is_flagged
+		FROM recipe_ingredients ri
+		JOIN recipes r ON r.id = ri.recipe_id
+		WHERE r.status = 'published' AND ($1 OR NOT r.is_hidden)
+		ORDER BY ri.recipe_id, ri.group_order, ri.item_order
+	`, includeHidden); err == nil {
+		for iRows.Next() {
+			var rid, gnEN, gnHI, unit string
+			var goOrd int
+			var ingID, rawName, noteEN, noteHI, subEN, subHI *string
+			var qty float64
+			var toTaste, optional, flagged bool
+			if err := iRows.Scan(&rid, &goOrd, &gnEN, &gnHI, &ingID, &rawName, &qty, &unit, &noteEN, &noteHI, &subEN, &subHI, &toTaste, &optional, &flagged); err != nil {
+				continue
+			}
+			i, ok := idxByID[rid]
+			if !ok {
+				continue
+			}
+			gMap := groupIdxByID[rid]
+			gIdx, exists := gMap[goOrd]
+			if !exists {
+				gIdx = len(pairs[i].r.Groups)
+				gMap[goOrd] = gIdx
+				pairs[i].r.Groups = append(pairs[i].r.Groups, model.IngredientGroup{
+					Name: model.T{EN: gnEN, HI: gnHI},
+				})
+			}
+			item := model.RecipeItem{
+				Qty:      qty,
+				Unit:     unit,
+				ToTaste:  toTaste,
+				Optional: optional,
+				Flagged:  flagged,
+			}
+			if ingID != nil {
+				item.Ing = *ingID
+			}
+			if rawName != nil {
+				item.RawName = *rawName
+			}
+			if noteEN != nil || noteHI != nil {
+				item.Note = &model.T{EN: strVal(noteEN), HI: strVal(noteHI)}
+			}
+			if subEN != nil || subHI != nil {
+				item.Sub = &model.T{EN: strVal(subEN), HI: strVal(subHI)}
+			}
+			pairs[i].r.Groups[gIdx].Items = append(pairs[i].r.Groups[gIdx].Items, item)
+		}
+		iRows.Close()
+	}
+
+	// Batched query 4: all recipe steps
+	if sRows, err := s.pool.Query(ctx, `
+		SELECT st.recipe_id::text, st.text_en, st.text_hi, st.uses_ingredients,
+		       st.timer_sec, st.whistles, st.look_en, st.look_hi,
+		       st.fixes, st.glossary_terms, st.safety_en, st.safety_hi
+		FROM steps st
+		JOIN recipes r ON r.id = st.recipe_id
+		WHERE r.status = 'published' AND ($1 OR NOT r.is_hidden)
+		ORDER BY st.recipe_id, st.step_order
+	`, includeHidden); err == nil {
+		for sRows.Next() {
+			var rid string
+			var st model.Step
+			var uses, terms []string
+			var lookEN, lookHI, safetyEN, safetyHI *string
+			var fixesRaw []byte
+			if err := sRows.Scan(&rid, &st.Text.EN, &st.Text.HI, &uses, &st.TimerSec, &st.Whistles, &lookEN, &lookHI, &fixesRaw, &terms, &safetyEN, &safetyHI); err != nil {
+				continue
+			}
+			i, ok := idxByID[rid]
+			if !ok {
+				continue
+			}
+			st.Uses = nonNilSlice(uses)
+			st.Terms = nonNilSlice(terms)
+			if lookEN != nil || lookHI != nil {
+				st.Look = &model.T{EN: strVal(lookEN), HI: strVal(lookHI)}
+			}
+			if safetyEN != nil || safetyHI != nil {
+				st.Safety = &model.T{EN: strVal(safetyEN), HI: strVal(safetyHI)}
+			}
+			_ = json.Unmarshal(fixesRaw, &st.Fixes)
+			pairs[i].r.Steps = append(pairs[i].r.Steps, st)
+		}
+		sRows.Close()
+	}
+
 	ingMap := s.IngredientMap()
 	out := make([]model.EnrichedRecipe, 0, len(pairs))
 	for i := range pairs {
-		if err := s.loadRecipeFromID(ctx, s.pool, pairs[i].id, &pairs[i].r); err == nil {
-			out = append(out, nutrition.Enrich(pairs[i].r, ingMap))
-		}
+		rid := pairs[i].id
+		pairs[i].r.Utensils = zipBilingual(utENByID[rid], utHIByID[rid])
+		pairs[i].r.BeforeYouStart = zipBilingual(prepENByID[rid], prepHIByID[rid])
+		out = append(out, nutrition.Enrich(pairs[i].r, ingMap))
 	}
 	return out
 }

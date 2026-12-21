@@ -103,15 +103,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {
 	ok, provider := s.pipeline.LLMConfigured()
+	cliEnabled, clis := s.pipeline.LocalCLIStatus()
 	writeJSON(w, http.StatusOK, model.BootstrapPayload{
-		Recipes:       s.store.ListPublishedRecipes(false),
-		Ingredients:   s.store.Ingredients(),
-		Glossary:      s.store.Glossary(),
-		MLPer:         nutrition.MLPer,
-		DailyRef:      nutrition.DailyRef,
-		HighProteinG:  nutrition.HighProteinG,
-		LLMConfigured: ok,
-		LLMProvider:   provider,
+		Recipes:         s.store.ListPublishedRecipes(false),
+		Ingredients:     s.store.Ingredients(),
+		Glossary:        s.store.Glossary(),
+		MLPer:           nutrition.MLPer,
+		DailyRef:        nutrition.DailyRef,
+		HighProteinG:    nutrition.HighProteinG,
+		LLMConfigured:   ok,
+		LLMProvider:     provider,
+		LocalCLIEnabled: cliEnabled,
+		AvailableCLIs:   clis,
 	})
 }
 
@@ -192,6 +195,16 @@ func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
+	}
+	if mode := strings.TrimSpace(r.Header.Get("X-LLM-Mode")); mode != "" {
+		req.LLM = &importer.LLMOverride{
+			Mode:     mode,
+			Provider: strings.TrimSpace(r.Header.Get("X-LLM-Provider")),
+			APIKey:   strings.TrimSpace(r.Header.Get("X-LLM-API-Key")),
+			Model:    strings.TrimSpace(r.Header.Get("X-LLM-Model")),
+			BaseURL:  strings.TrimSpace(r.Header.Get("X-LLM-Base-URL")),
+			CLI:      strings.TrimSpace(r.Header.Get("X-LLM-CLI")),
+		}
 	}
 	job := s.pipeline.Start(req)
 	writeJSON(w, http.StatusAccepted, job)

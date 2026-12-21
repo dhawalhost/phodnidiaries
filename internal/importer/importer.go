@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,35 +22,69 @@ import (
 	"github.com/dhawalhost/phodnidiaries/internal/store"
 )
 
+// LLMOverride holds optional per-user LLM settings passed per request via headers.
+// APIKey is never serialized to JSON, logged, or persisted in the database.
+type LLMOverride struct {
+	Mode     string `json:"mode"`     // default | byok | cli | json
+	Provider string `json:"provider"` // anthropic | gemini | openai | grok | custom
+	APIKey   string `json:"-"`        // strictly ephemeral, header-only
+	Model    string `json:"model"`
+	BaseURL  string `json:"baseUrl"`
+	CLI      string `json:"cli"` // allowlisted: claude | gemini | cursor-agent | agy | grok
+}
+
 // Request describes an AI recipe import request.
 type Request struct {
-	SourceType   string `json:"sourceType"` // text | photo | website | video
-	RawText      string `json:"rawText"`
-	URL          string `json:"url"`
-	PhotoDataURL string `json:"photoDataUrl"`
-	SampleKey    string `json:"sampleKey"`
-	Lang         string `json:"lang"`
-	AuthorName   string `json:"authorName"`
+	SourceType   string       `json:"sourceType"` // text | photo | website | video | json
+	RawText      string       `json:"rawText"`
+	URL          string       `json:"url"`
+	PhotoDataURL string       `json:"photoDataUrl"`
+	SampleKey    string       `json:"sampleKey"`
+	Lang         string       `json:"lang"`
+	AuthorName   string       `json:"authorName"`
+	LLM          *LLMOverride `json:"-"`
 }
+
+var allowedCLIs = []string{"claude", "gemini", "cursor-agent", "agy", "grok"}
 
 // Pipeline runs the 10-step AI import pipeline asynchronously.
 type Pipeline struct {
-	store        store.Repository
-	anthropicKey string
-	geminiKey    string
-	stageDelay   time.Duration
-	httpClient   *http.Client
+	store          store.Repository
+	anthropicKey   string
+	geminiKey      string
+	enableLocalCLI bool
+	availableCLIs  []string
+	stageDelay     time.Duration
+	httpClient     *http.Client
 }
 
-// New creates a Pipeline. Reads ANTHROPIC_API_KEY / GEMINI_API_KEY from environment.
+// New creates a Pipeline. Reads ANTHROPIC_API_KEY / GEMINI_API_KEY / ENABLE_LOCAL_CLI from environment.
 func New(s store.Repository) *Pipeline {
-	return &Pipeline{
-		store:        s,
-		anthropicKey: strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),
-		geminiKey:    strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-		stageDelay:   260 * time.Millisecond,
-		httpClient:   &http.Client{Timeout: 5 * time.Second},
+	enableCLI := strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_LOCAL_CLI")), "true")
+	var detected []string
+	if enableCLI {
+		for _, bin := range allowedCLIs {
+			if _, err := exec.LookPath(bin); err == nil {
+				detected = append(detected, bin)
+			}
+		}
 	}
+	return &Pipeline{
+		store:          s,
+		anthropicKey:   strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),
+		geminiKey:      strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		enableLocalCLI: enableCLI,
+		availableCLIs:  detected,
+		stageDelay:     260 * time.Millisecond,
+		httpClient:     &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+// LocalCLIStatus reports whether local CLI execution is enabled and which allowlisted CLIs were found on PATH.
+func (p *Pipeline) LocalCLIStatus() (bool, []string) {
+	out := make([]string, len(p.availableCLIs))
+	copy(out, p.availableCLIs)
+	return p.enableLocalCLI, out
 }
 
 // SetStageDelay lets tests run without waiting for UI animation delays.
@@ -146,25 +181,76 @@ func (p *Pipeline) run(id string, req Request) {
 	rawText, sourceNote, sourceCredit := p.intake(req)
 	p.sleepStage()
 
-	// Stage 2: Structuring (LLM if configured, otherwise smart deterministic parser)
+	// Stage 2: Structuring (user JSON bridge, user BYOK, allowlisted local CLI, server LLM, or smart local parser)
 	p.updateStage(id, "structuring", model.T{EN: "Structuring ingredients and steps...", HI: "सामग्री और स्टेप्स व्यवस्थित कर रहे हैं..."})
 	var recipe model.Recipe
 	var flags []model.ImportFlag
 	modelUsed := "phodni-smart-parser-v1 (prototype)"
 	costUSD := 0.0
 
-	if ok, provider := p.LLMConfigured(); ok {
-		if llmRec, llmFlags, used, cost, err := p.tryLLMParse(provider, rawText, req); err == nil {
-			recipe = llmRec
-			flags = llmFlags
-			modelUsed = used
-			costUSD = cost
+	overrideMode := ""
+	if req.LLM != nil {
+		overrideMode = strings.ToLower(strings.TrimSpace(req.LLM.Mode))
+	}
+	if req.SourceType == "json" {
+		overrideMode = "json"
+	}
+
+	switch overrideMode {
+	case "json":
+		parsed, pFlags, err := p.parseStructuredRecipeJSON(rawText)
+		if err != nil {
+			p.failJob(id, fmt.Sprintf("Could not parse pasted JSON: %v", err))
+			return
+		}
+		recipe = parsed
+		flags = pFlags
+		modelUsed = "user-cli-json-bridge"
+	case "byok":
+		if req.LLM == nil || strings.TrimSpace(req.LLM.APIKey) == "" {
+			p.failJob(id, "BYOK mode selected, but no API key was provided in request headers.")
+			return
+		}
+		parsed, pFlags, used, cost, err := p.callLLMWithKey(req.LLM.Provider, req.LLM.APIKey, req.LLM.Model, req.LLM.BaseURL, rawText, req)
+		if err != nil {
+			p.failJob(id, fmt.Sprintf("BYOK %s request failed: %v", req.LLM.Provider, err))
+			return
+		}
+		recipe = parsed
+		flags = pFlags
+		modelUsed = "byok:" + used
+		costUSD = cost
+	case "cli":
+		cliName := ""
+		if req.LLM != nil {
+			cliName = strings.TrimSpace(req.LLM.CLI)
+		}
+		parsed, pFlags, used, err := p.runLocalCLI(cliName, rawText)
+		if err != nil {
+			p.failJob(id, err.Error())
+			return
+		}
+		recipe = parsed
+		flags = pFlags
+		modelUsed = "local-cli:" + used
+	default:
+		if ok, provider := p.LLMConfigured(); ok {
+			key := p.geminiKey
+			if provider == "anthropic" {
+				key = p.anthropicKey
+			}
+			if llmRec, llmFlags, used, cost, err := p.callLLMWithKey(provider, key, "", "", rawText, req); err == nil {
+				recipe = llmRec
+				flags = llmFlags
+				modelUsed = used
+				costUSD = cost
+			} else {
+				recipe, flags = p.parseDeterministic(rawText, req)
+				sourceNote = strings.TrimSpace(sourceNote + " (Live LLM unavailable, fell back to local parser: " + err.Error() + ")")
+			}
 		} else {
 			recipe, flags = p.parseDeterministic(rawText, req)
-			sourceNote = strings.TrimSpace(sourceNote + " (Live LLM unavailable, fell back to local parser: " + err.Error() + ")")
 		}
-	} else {
-		recipe, flags = p.parseDeterministic(rawText, req)
 	}
 
 	if req.AuthorName != "" {
@@ -327,20 +413,73 @@ func (p *Pipeline) fetchWebsiteRecipe(rawURL string) (string, bool) {
 	return "", false
 }
 
-// Optional live LLM parser: uses Anthropic Messages API or Gemini generateContent API when key is present.
-func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Recipe, []model.ImportFlag, string, float64, error) {
-	prompt := fmt.Sprintf(`Convert this recipe into STRICT JSON matching {"title":{"en":"","hi":""},"description":{"en":"","hi":""},"region":{"en":"Indian Home Cooking","hi":"भारतीय घरेलू रसोई"},"baseServings":2,"prepMin":10,"cookMin":15,"difficulty":1,"utensils":[{"en":"","hi":""}],"beforeYouStart":[{"en":"","hi":""}],"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"","qty":1,"unit":"tsp","flagged":false}]}],"steps":[{"text":{"en":"","hi":""},"look":{"en":"","hi":""},"fixes":[{"en":"","hi":""}],"timerSec":0}]}. Keep all quantities faithful; flag vague amounts. Recipe:\n%s`, rawText)
+func (p *Pipeline) failJob(id, msg string) {
+	job, ok := p.store.GetImportJob(id)
+	if !ok {
+		return
+	}
+	job.Stage = "error"
+	job.Error = msg
+	job.StageMessage = model.T{EN: "Import failed", HI: "इम्पोर्ट पूरा नहीं हो सका"}
+	p.store.SaveImportJob(job)
+}
+
+// BuildStructuringPrompt returns the exact JSON structuring prompt shared by API calls, local CLIs, and the Copy-Prompt UI.
+func BuildStructuringPrompt(rawText string) string {
+	return fmt.Sprintf(`Convert this recipe into STRICT JSON ONLY (no markdown prose) matching {"title":{"en":"","hi":""},"description":{"en":"","hi":""},"region":{"en":"Indian Home Cooking","hi":"भारतीय घरेलू रसोई"},"baseServings":2,"prepMin":10,"cookMin":15,"difficulty":1,"utensils":[{"en":"","hi":""}],"beforeYouStart":[{"en":"","hi":""}],"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"","qty":1,"unit":"tsp","flagged":false}]}],"steps":[{"text":{"en":"","hi":""},"look":{"en":"","hi":""},"fixes":[{"en":"","hi":""}],"timerSec":0}]}. Keep all quantities faithful; flag vague amounts (flagged:true). Recipe:\n%s`, rawText)
+}
+
+func isAllowedCLI(name string) bool {
+	for _, a := range allowedCLIs {
+		if a == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Pipeline) runLocalCLI(cliName, rawText string) (model.Recipe, []model.ImportFlag, string, error) {
+	if !p.enableLocalCLI {
+		return model.Recipe{}, nil, "", fmt.Errorf("local CLI mode is disabled on this server (set ENABLE_LOCAL_CLI=true for localhost use, or use BYOK / CLI JSON paste)")
+	}
+	if !isAllowedCLI(cliName) {
+		return model.Recipe{}, nil, "", fmt.Errorf("CLI %q is not in allowlist (%s)", cliName, strings.Join(allowedCLIs, ", "))
+	}
+	binPath, err := exec.LookPath(cliName)
+	if err != nil {
+		return model.Recipe{}, nil, "", fmt.Errorf("CLI %q not found on PATH", cliName)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binPath, "-p", BuildStructuringPrompt(rawText))
+	out, err := cmd.Output()
+	if err != nil {
+		return model.Recipe{}, nil, cliName, fmt.Errorf("local CLI %s failed: %v", cliName, err)
+	}
+	parsed, flags, err := p.parseStructuredRecipeJSON(string(out))
+	return parsed, flags, cliName, err
+}
+
+// callLLMWithKey supports Anthropic, Gemini, OpenAI, xAI Grok, and custom OpenAI-compatible endpoints.
+// apiKey is NEVER logged or persisted.
+func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText string, req Request) (model.Recipe, []model.ImportFlag, string, float64, error) {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	prompt := BuildStructuringPrompt(rawText)
 
 	var responseText string
 	var modelUsed string
 	var cost float64
 
-	if provider == "anthropic" {
-		modelUsed = "claude-3-5-haiku-latest"
-		cost = 0.0025
-		if req.SourceType == "photo" {
-			modelUsed = "claude-3-5-sonnet-latest"
-			cost = 0.012
+	switch provider {
+	case "anthropic":
+		modelUsed = strings.TrimSpace(modelName)
+		if modelUsed == "" {
+			modelUsed = "claude-3-5-haiku-latest"
+			cost = 0.0025
+			if req.SourceType == "photo" {
+				modelUsed = "claude-3-5-sonnet-latest"
+				cost = 0.012
+			}
 		}
 		payload := map[string]any{
 			"model":      modelUsed,
@@ -353,7 +492,7 @@ func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Rec
 			return model.Recipe{}, nil, modelUsed, cost, err
 		}
 		hreq.Header.Set("content-type", "application/json")
-		hreq.Header.Set("x-api-key", p.anthropicKey)
+		hreq.Header.Set("x-api-key", apiKey)
 		hreq.Header.Set("anthropic-version", "2023-06-01")
 		resp, err := p.httpClient.Do(hreq)
 		if err != nil {
@@ -372,10 +511,14 @@ func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Rec
 			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("invalid anthropic response")
 		}
 		responseText = out.Content[0].Text
-	} else {
-		modelUsed = "gemini-2.0-flash"
-		cost = 0.001
-		endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", modelUsed, p.geminiKey)
+
+	case "gemini":
+		modelUsed = strings.TrimSpace(modelName)
+		if modelUsed == "" {
+			modelUsed = "gemini-2.0-flash"
+			cost = 0.001
+		}
+		endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", modelUsed, apiKey)
 		payload := map[string]any{
 			"contents": []map[string]any{{"parts": []map[string]any{{"text": prompt}}}},
 		}
@@ -401,17 +544,105 @@ func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Rec
 			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("invalid gemini response")
 		}
 		responseText = out.Candidates[0].Content.Parts[0].Text
+
+	case "openai", "grok", "custom":
+		endpoint := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+		switch provider {
+		case "openai":
+			if endpoint == "" {
+				endpoint = "https://api.openai.com/v1"
+			}
+			if strings.TrimSpace(modelName) == "" {
+				modelUsed = "gpt-4o-mini"
+				cost = 0.001
+			} else {
+				modelUsed = strings.TrimSpace(modelName)
+			}
+		case "grok":
+			if endpoint == "" {
+				endpoint = "https://api.x.ai/v1"
+			}
+			if strings.TrimSpace(modelName) == "" {
+				modelUsed = "grok-3-mini"
+				cost = 0.0015
+			} else {
+				modelUsed = strings.TrimSpace(modelName)
+			}
+		default:
+			if endpoint == "" {
+				return model.Recipe{}, nil, "custom", 0, fmt.Errorf("base URL is required for custom provider")
+			}
+			modelUsed = strings.TrimSpace(modelName)
+			if modelUsed == "" {
+				modelUsed = "gpt-4o-mini"
+			}
+		}
+		if !strings.HasSuffix(endpoint, "/chat/completions") {
+			endpoint += "/chat/completions"
+		}
+		payload := map[string]any{
+			"model": modelUsed,
+			"messages": []map[string]any{
+				{"role": "user", "content": prompt},
+			},
+			"temperature": 0.1,
+		}
+		b, _ := json.Marshal(payload)
+		hreq, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(b))
+		if err != nil {
+			return model.Recipe{}, nil, modelUsed, cost, err
+		}
+		hreq.Header.Set("Content-Type", "application/json")
+		hreq.Header.Set("Authorization", "Bearer "+apiKey)
+		resp, err := p.httpClient.Do(hreq)
+		if err != nil {
+			return model.Recipe{}, nil, modelUsed, cost, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("%s status %d", provider, resp.StatusCode)
+		}
+		var out struct {
+			Choices []struct {
+				Message struct {
+					Content string `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || len(out.Choices) == 0 {
+			return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("invalid %s response", provider)
+		}
+		responseText = out.Choices[0].Message.Content
+
+	default:
+		return model.Recipe{}, nil, provider, 0, fmt.Errorf("unsupported provider %q", provider)
 	}
 
-	// Extract JSON object block from response
+	parsed, flags, err := p.parseStructuredRecipeJSON(responseText)
+	return parsed, flags, modelUsed, cost, err
+}
+
+func (p *Pipeline) parseStructuredRecipeJSON(responseText string) (model.Recipe, []model.ImportFlag, error) {
 	start := strings.Index(responseText, "{")
 	end := strings.LastIndex(responseText, "}")
 	if start < 0 || end <= start {
-		return model.Recipe{}, nil, modelUsed, cost, fmt.Errorf("no json found in LLM output")
+		return model.Recipe{}, nil, fmt.Errorf("no json object found in response")
 	}
 	var parsed model.Recipe
 	if err := json.Unmarshal([]byte(responseText[start:end+1]), &parsed); err != nil {
-		return model.Recipe{}, nil, modelUsed, cost, err
+		return model.Recipe{}, nil, err
+	}
+	if parsed.BaseServings <= 0 {
+		parsed.BaseServings = 2
+	}
+	if parsed.Difficulty < 1 || parsed.Difficulty > 3 {
+		parsed.Difficulty = 1
+	}
+	if parsed.Art.Kind == "" {
+		parsed.Art = inferArt(parsed.Title.EN)
+	}
+	if len(parsed.Meal) == 0 {
+		parsed.Meal = inferMeals(parsed.Title.EN)
 	}
 	// Match ingredients back against our canonical master list.
 	ings := p.store.Ingredients()
@@ -423,6 +654,9 @@ func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Rec
 			if ok {
 				it.Ing = match.ID
 			} else {
+				if it.Ing == "" {
+					it.Ing = "unmatched-" + search.Normalise(it.RawName)
+				}
 				it.Flagged = true
 				flags = append(flags, model.ImportFlag{
 					Field:       fmt.Sprintf("groups.%d.items.%d", gi, ii),
@@ -434,7 +668,7 @@ func (p *Pipeline) tryLLMParse(provider, rawText string, req Request) (model.Rec
 			}
 		}
 	}
-	return parsed, flags, modelUsed, cost, nil
+	return parsed, flags, nil
 }
 
 var (

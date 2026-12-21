@@ -273,8 +273,10 @@ type BootstrapPayload struct {
 	MLPer         map[string]float64 `json:"mlPer"`
 	DailyRef      Nutrients          `json:"dailyRef"`
 	HighProteinG  float64            `json:"highProteinG"`
-	LLMConfigured bool               `json:"llmConfigured"`
-	LLMProvider   string             `json:"llmProvider,omitempty"`
+	LLMConfigured   bool               `json:"llmConfigured"`
+	LLMProvider     string             `json:"llmProvider,omitempty"`
+	LocalCLIEnabled bool               `json:"localCliEnabled"`
+	AvailableCLIs   []string           `json:"availableClis,omitempty"`
 }
 
 // SuggestionItem is a search autocomplete suggestion.

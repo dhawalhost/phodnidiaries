@@ -1,6 +1,10 @@
 package importer_test
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dhawalhost/phodnidiaries/internal/importer"
@@ -72,5 +76,89 @@ Steps:
 		if !codes[want] {
 			t.Fatalf("missing safety warning %s, got %+v", want, job.SafetyWarnings)
 		}
+	}
+}
+
+func TestBYOKOpenAICompatibleImportAndNoKeyLeak(t *testing.T) {
+	var gotAuth string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"title\":{\"en\":\"Quick Jeera Dal\",\"hi\":\"झटपट जीरा दाल\"},\"baseServings\":2,\"groups\":[{\"name\":{\"en\":\"Main\",\"hi\":\"मुख्य\"},\"items\":[{\"rawName\":\"toor dal\",\"qty\":1,\"unit\":\"cup\"},{\"rawName\":\"ghee\",\"qty\":1,\"unit\":\"tbsp\"}]}],\"steps\":[{\"text\":{\"en\":\"Pressure cook dal for 3 whistles.\",\"hi\":\"दाल 3 सीटी पकाएँ।\"}}]}"}}]}`))
+	}))
+	defer ts.Close()
+
+	s := newTestStore()
+	p := importer.New(s)
+	p.SetStageDelay(0)
+
+	secretKey := "sk-super-secret-test-key-123"
+	job := p.RunSync(importer.Request{
+		SourceType: "text",
+		RawText:    "Quick Jeera Dal",
+		LLM: &importer.LLMOverride{
+			Mode:     "byok",
+			Provider: "custom",
+			BaseURL:  ts.URL,
+			APIKey:   secretKey,
+			Model:    "grok-3-mini",
+		},
+	})
+
+	if gotAuth != "Bearer "+secretKey {
+		t.Fatalf("expected Bearer auth header, got %q", gotAuth)
+	}
+	if job.Stage != "done" || job.Recipe == nil || job.Nutrition == nil {
+		t.Fatalf("expected done job, got stage=%s err=%s", job.Stage, job.Error)
+	}
+	if !strings.HasPrefix(job.ModelUsed, "byok:") {
+		t.Fatalf("expected byok model tag, got %q", job.ModelUsed)
+	}
+	if job.Nutrition.PerServing.Kcal <= 0 {
+		t.Fatalf("expected computed nutrition from Go, got %.1f", job.Nutrition.PerServing.Kcal)
+	}
+	rawJSON, _ := json.Marshal(job)
+	if strings.Contains(string(rawJSON), secretKey) {
+		t.Fatal("secret API key leaked into serialized ImportJob")
+	}
+}
+
+func TestPasteJSONImport(t *testing.T) {
+	s := newTestStore()
+	p := importer.New(s)
+	p.SetStageDelay(0)
+
+	pasted := `Here is your JSON:
+{"title":{"en":"CLI Rajma","hi":"सीएलआई राजमा"},"baseServings":2,"groups":[{"name":{"en":"Main","hi":"मुख्य"},"items":[{"rawName":"rajma","qty":1,"unit":"cup"}]}],"steps":[{"text":{"en":"Boil rajma hard for 10 min.","hi":"राजमा 10 मिनट उबालें।"}}]}`
+
+	job := p.RunSync(importer.Request{
+		SourceType: "json",
+		RawText:    pasted,
+		LLM:        &importer.LLMOverride{Mode: "json"},
+	})
+	if job.Stage != "done" || job.Recipe == nil || job.Nutrition == nil {
+		t.Fatalf("expected done job, got stage=%s err=%s", job.Stage, job.Error)
+	}
+	if job.ModelUsed != "user-cli-json-bridge" {
+		t.Fatalf("unexpected modelUsed: %q", job.ModelUsed)
+	}
+	if len(job.SafetyWarnings) == 0 || job.SafetyWarnings[0].Code != "BOIL_RAJMA_HARD" {
+		t.Fatalf("expected BOIL_RAJMA_HARD safety warning, got %+v", job.SafetyWarnings)
+	}
+}
+
+func TestLocalCLIDisabledByDefault(t *testing.T) {
+	t.Setenv("ENABLE_LOCAL_CLI", "false")
+	s := newTestStore()
+	p := importer.New(s)
+	p.SetStageDelay(0)
+
+	job := p.RunSync(importer.Request{
+		SourceType: "text",
+		RawText:    "Simple Poha",
+		LLM:        &importer.LLMOverride{Mode: "cli", CLI: "claude"},
+	})
+	if job.Stage != "error" || !strings.Contains(job.Error, "ENABLE_LOCAL_CLI=true") {
+		t.Fatalf("expected CLI disabled error, got stage=%s err=%s", job.Stage, job.Error)
 	}
 }

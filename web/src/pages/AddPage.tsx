@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Icon, type IconName } from "../components/Icon";
 import { getImportJob, startImport, submitRecipe } from "../lib/api";
 import { useApp } from "../lib/AppContext";
@@ -38,21 +38,23 @@ Steps:
 3. प्याज़ डालकर 4 मिनट नरम होने तक भूनें।
 4. टमाटर डालकर 5 मिनट धीमी आँच पर पकाएँ।`;
 
-const METHODS: { id: "text" | "photo" | "website" | "video"; label: StringKey; icon: IconName }[] = [
+const METHODS: { id: "text" | "photo" | "website" | "video" | "json"; label: StringKey; icon: IconName }[] = [
   { id: "text", label: "methodText", icon: "edit" },
   { id: "photo", label: "methodPhoto", icon: "camera" },
   { id: "website", label: "methodWebsite", icon: "link" },
   { id: "video", label: "methodVideo", icon: "video" },
+  { id: "json", label: "methodCLI", icon: "sliders" },
 ];
 
 const STAGES: ImportJob["stage"][] = ["reading", "structuring", "nutrition", "translating"];
 
 export function AddPage({ lang }: { lang: Lang }) {
   const navigate = useNavigate();
-  const { ingMap, mlPer, user, requireAuth, llmConfigured, llmProvider } = useApp();
+  const { ingMap, mlPer, user, requireAuth, llmConfigured, llmProvider, aiSettings } = useApp();
 
-  const [method, setMethod] = useState<"text" | "photo" | "website" | "video">("text");
+  const [method, setMethod] = useState<"text" | "photo" | "website" | "video" | "json">("text");
   const [rawText, setRawText] = useState("");
+  const [cliPromptCopied, setCliPromptCopied] = useState(false);
   const [url, setUrl] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
   const [phase, setPhase] = useState<"input" | "progress" | "preview">("input");
@@ -106,6 +108,7 @@ export function AddPage({ lang }: { lang: Lang }) {
         photoDataUrl,
         lang,
         authorName: user.name,
+        aiSettings,
       });
       setJob(created);
       if (created.stage === "done" && created.recipe) {
@@ -398,15 +401,35 @@ export function AddPage({ lang }: { lang: Lang }) {
     );
   }
 
+  async function copyCLIPrompt() {
+    const prompt = `Convert this recipe into STRICT JSON ONLY matching {"title":{"en":"","hi":""},"description":{"en":"","hi":""},"region":{"en":"Indian Home Cooking","hi":"भारतीय घरेलू रसोई"},"baseServings":2,"prepMin":10,"cookMin":15,"difficulty":1,"utensils":[{"en":"","hi":""}],"beforeYouStart":[{"en":"","hi":""}],"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"","qty":1,"unit":"tsp","flagged":false}]}],"steps":[{"text":{"en":"","hi":""},"look":{"en":"","hi":""},"fixes":[{"en":"","hi":""}],"timerSec":0}]}. Keep all quantities faithful; flag vague amounts (flagged:true). Recipe:\n${rawText || SAMPLE_EN}`;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCliPromptCopied(true);
+      setTimeout(() => setCliPromptCopied(false), 3500);
+    } catch {
+      setError("Could not copy to clipboard — please allow clipboard access.");
+    }
+  }
+
   return (
     <div className="px-4 pt-5">
       <h1 className="font-display text-3xl">{t(lang, "addTitle")}</h1>
       <p className="mt-1 text-sm text-ink-soft">{t(lang, "addSubtitle")}</p>
-      <p className="mt-2 inline-block rounded-full bg-turmeric-soft px-3 py-1 text-xs font-semibold">
-        {llmConfigured
-          ? `Live AI enabled (${llmProvider})`
-          : "Smart local parser active (no API key needed)"}
-      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="inline-block rounded-full bg-turmeric-soft px-3 py-1 text-xs font-semibold">
+          {aiSettings.mode === "byok"
+            ? `BYOK · ${aiSettings.provider}${aiSettings.model ? ` (${aiSettings.model})` : ""}`
+            : aiSettings.mode === "cli"
+              ? `Local CLI · ${aiSettings.cli}`
+              : llmConfigured
+                ? `Live AI enabled (${llmProvider})`
+                : "Smart local parser active"}
+        </span>
+        <Link to={href(lang, "/profile")} className="text-xs font-semibold text-chilli underline">
+          {t(lang, "configureAI")}
+        </Link>
+      </div>
 
       <div className="mt-4 grid grid-cols-2 gap-2.5">
         {METHODS.map((m) => {
@@ -495,6 +518,30 @@ export function AddPage({ lang }: { lang: Lang }) {
               onChange={(e) => setRawText(e.target.value)}
               placeholder="Optional: paste recipe text or reel caption here"
               className="w-full rounded-2xl border border-line bg-paper p-3 text-sm"
+            />
+          </>
+        )}
+
+        {method === "json" && (
+          <>
+            <button
+              type="button"
+              onClick={() => void copyCLIPrompt()}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-ink bg-paper text-sm font-bold"
+            >
+              {t(lang, "copyPromptBtn")}
+            </button>
+            {cliPromptCopied && (
+              <p className="rounded-xl bg-leaf-soft px-3 py-2 text-xs font-semibold text-leaf">
+                {t(lang, "promptCopied")}
+              </p>
+            )}
+            <textarea
+              rows={9}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder={'Paste the JSON returned by your CLI / Chat here, e.g.:\n{"title":{"en":"...","hi":"..."},"baseServings":2,"groups":[...],"steps":[...]}'}
+              className="w-full rounded-2xl border border-line bg-paper p-3 font-mono text-xs outline-none focus:border-ink"
             />
           </>
         )}

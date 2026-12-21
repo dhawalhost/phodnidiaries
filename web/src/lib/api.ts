@@ -13,6 +13,7 @@ import type {
   DuplicateMatch,
   Submission,
   SuggestionItem,
+  UserAISettings,
 } from "./types";
 
 const BOOTSTRAP_CACHE_KEY = "pd.bootstrap.cache";
@@ -65,16 +66,33 @@ export async function rateRecipe(slug: string, payload: { userId: string; userNa
 }
 
 export async function startImport(payload: {
-  sourceType: "text" | "photo" | "website" | "video";
+  sourceType: "text" | "photo" | "website" | "video" | "json";
   rawText?: string;
   url?: string;
   photoDataUrl?: string;
   lang: Lang;
   authorName?: string;
+  aiSettings?: UserAISettings;
 }): Promise<ImportJob> {
+  const { aiSettings, ...body } = payload;
+  const headers: Record<string, string> = {};
+  if (body.sourceType === "json") {
+    headers["X-LLM-Mode"] = "json";
+  } else if (aiSettings && aiSettings.mode !== "default") {
+    headers["X-LLM-Mode"] = aiSettings.mode;
+    if (aiSettings.mode === "byok") {
+      headers["X-LLM-Provider"] = aiSettings.provider;
+      if (aiSettings.apiKey) headers["X-LLM-API-Key"] = aiSettings.apiKey;
+      if (aiSettings.model) headers["X-LLM-Model"] = aiSettings.model;
+      if (aiSettings.baseUrl) headers["X-LLM-Base-URL"] = aiSettings.baseUrl;
+    } else if (aiSettings.mode === "cli" && aiSettings.cli) {
+      headers["X-LLM-CLI"] = aiSettings.cli;
+    }
+  }
   return jsonFetch<ImportJob>("/api/imports", {
     method: "POST",
-    body: JSON.stringify(payload),
+    headers,
+    body: JSON.stringify(body),
   });
 }
 

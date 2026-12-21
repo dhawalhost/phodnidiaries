@@ -157,7 +157,7 @@ export type SafetyWarning = {
 
 export type ImportJob = {
   id: string;
-  sourceType: "text" | "photo" | "website" | "video";
+  sourceType: "text" | "photo" | "website" | "video" | "json";
   stage: "reading" | "structuring" | "nutrition" | "translating" | "done" | "error";
   stageMessage: T;
   recipe?: Recipe;
@@ -242,6 +242,19 @@ export type BootstrapPayload = {
   highProteinG: number;
   llmConfigured: boolean;
   llmProvider?: string;
+  localCliEnabled?: boolean;
+  availableClis?: string[];
+};
+
+export type LLMProviderId = "gemini" | "anthropic" | "openai" | "grok" | "custom";
+
+export type UserAISettings = {
+  mode: "default" | "byok" | "cli";
+  provider: LLMProviderId;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  cli: string;
 };
 
 export type SuggestionItem = {

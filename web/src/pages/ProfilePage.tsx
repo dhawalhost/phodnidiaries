@@ -11,10 +11,10 @@ import {
 } from "../lib/api";
 import { useApp } from "../lib/AppContext";
 import { href, t, tx } from "../lib/i18n";
-import { PERSONAS, type EditSuggestion, type Lang, type PersonaId, type ReportItem, type Submission } from "../lib/types";
+import { PERSONAS, type EditSuggestion, type Lang, type LLMProviderId, type PersonaId, type ReportItem, type Submission } from "../lib/types";
 
 export function ProfilePage({ lang }: { lang: Lang }) {
-  const { personaId, setPersonaId, user, refresh } = useApp();
+  const { personaId, setPersonaId, user, refresh, localCliEnabled, availableClis, aiSettings, setAiSettings } = useApp();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") ?? "submissions") as "submissions" | "edits" | "moderation";
 
@@ -132,6 +132,112 @@ export function ProfilePage({ lang }: { lang: Lang }) {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Per-user AI Import Engine Settings (Browser-only) */}
+      <div className="mt-5 rounded-2xl border border-line bg-paper p-4">
+        <h2 className="font-bold">{t(lang, "aiSettingsTitle")}</h2>
+        <p className="text-xs text-ink-soft">{t(lang, "aiSettingsSub")}</p>
+        <div className="mt-3 flex gap-1 rounded-full border border-line bg-cream p-1 text-xs font-semibold">
+          {(
+            [
+              ["default", "aiModeDefault"],
+              ["byok", "aiModeBYOK"],
+              ["cli", "aiModeCLI"],
+            ] as const
+          ).map(([m, labelKey]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setAiSettings({ ...aiSettings, mode: m })}
+              className={`flex-1 rounded-full py-1.5 ${
+                aiSettings.mode === m ? "bg-ink text-cream" : ""
+              }`}
+            >
+              {t(lang, labelKey)}
+            </button>
+          ))}
+        </div>
+
+        {aiSettings.mode === "byok" && (
+          <div className="mt-3 space-y-2.5 text-sm">
+            <select
+              value={aiSettings.provider}
+              onChange={(e) => setAiSettings({ ...aiSettings, provider: e.target.value as LLMProviderId })}
+              className="h-10 w-full rounded-xl border border-line bg-cream px-3 font-semibold"
+            >
+              <option value="gemini">Google Gemini (default: gemini-2.0-flash)</option>
+              <option value="anthropic">Anthropic Claude (default: claude-3-5-haiku)</option>
+              <option value="openai">OpenAI (default: gpt-4o-mini)</option>
+              <option value="grok">xAI Grok (default: grok-3-mini)</option>
+              <option value="custom">Custom OpenAI-compatible (OpenRouter / Ollama / proxy)</option>
+            </select>
+            <input
+              type="password"
+              autoComplete="off"
+              value={aiSettings.apiKey}
+              onChange={(e) => setAiSettings({ ...aiSettings, apiKey: e.target.value })}
+              placeholder="Paste your API key"
+              className="h-10 w-full rounded-xl border border-line bg-paper px-3"
+            />
+            <input
+              type="text"
+              value={aiSettings.model}
+              onChange={(e) => setAiSettings({ ...aiSettings, model: e.target.value })}
+              placeholder="Optional model override"
+              className="h-10 w-full rounded-xl border border-line bg-paper px-3"
+            />
+            {aiSettings.provider === "custom" && (
+              <input
+                type="url"
+                value={aiSettings.baseUrl}
+                onChange={(e) => setAiSettings({ ...aiSettings, baseUrl: e.target.value })}
+                placeholder="Base URL (e.g. https://openrouter.ai/api/v1)"
+                className="h-10 w-full rounded-xl border border-line bg-paper px-3"
+              />
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-ink-soft">{t(lang, "aiKeyPrivacy")}</p>
+              {aiSettings.apiKey && (
+                <button
+                  type="button"
+                  onClick={() => setAiSettings({ ...aiSettings, apiKey: "" })}
+                  className="shrink-0 rounded-full border border-line px-3 py-1 text-xs font-semibold text-chilli"
+                >
+                  {t(lang, "aiClearKey")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {aiSettings.mode === "cli" && (
+          <div className="mt-3 text-sm">
+            {localCliEnabled && availableClis.length > 0 ? (
+              <>
+                <p className="text-xs text-ink-soft">{t(lang, "aiCliLocalNote")}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {availableClis.map((cli) => (
+                    <button
+                      key={cli}
+                      type="button"
+                      onClick={() => setAiSettings({ ...aiSettings, cli })}
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                        aiSettings.cli === cli ? "border-leaf bg-leaf-soft text-leaf" : "border-line bg-cream"
+                      }`}
+                    >
+                      {cli}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="rounded-xl bg-turmeric-soft px-3 py-2 text-xs text-ink">
+                {t(lang, "aiCliHostedNote")}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {toast && (

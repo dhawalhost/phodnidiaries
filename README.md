@@ -46,6 +46,15 @@ WEB_DIST_DIR=/tmp/phodni-ui/current ./bin/phodni
 make deploy-ui
 ```
 
+## Per-user AI Recipe Import (Profile → AI Import Engine)
+
+Every user can pick their own import engine without touching server secrets:
+
+- **Built-in (default)**: Deterministic local parser (or server `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` if set).
+- **My API Key (BYOK)**: Supports **Google Gemini**, **Anthropic Claude**, **OpenAI**, **xAI Grok**, or any **OpenAI-compatible** endpoint (OpenRouter, Ollama, proxy). Keys are kept **only in the user's browser `localStorage`**, sent per-import via `X-LLM-*` headers, and never logged or saved in Postgres.
+- **My CLI (localhost only)**: Set `ENABLE_LOCAL_CLI=true` when running on your own machine to invoke allowlisted local CLIs on `PATH` (`claude`, `gemini`, `cursor-agent`, `agy`, `grok`). Disabled by default in cloud production.
+- **CLI / Chat JSON bridge (works everywhere)**: On the Add screen, tap **CLI / Chat JSON → Copy prompt for my CLI**, run it in any CLI or chat app, and paste the returned JSON back. Go still handles all ingredient matching, nutrition math, food-safety rules, and duplicate checks.
+
 ## Testing
 
 ```bash

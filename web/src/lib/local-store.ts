@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type { PersonaId } from "./types";
+import type { PersonaId, UserAISettings } from "./types";
 
 const listeners = new Set<() => void>();
 const cache = new Map<string, unknown>();
@@ -55,9 +55,18 @@ export const KEYS = {
   shopping: "pd.shopping",
   ratings: "pd.ratings",
   user: "pd.user",
+  aiSettings: "pd.aiSettings",
 } as const;
 
 export const EMPTY_LIST: string[] = [];
 export const EMPTY_SHOPPING: ShoppingItem[] = [];
 export const EMPTY_RATINGS: Record<string, number> = {};
 export const DEFAULT_USER: PersonaId = "guest";
+export const DEFAULT_AI_SETTINGS: UserAISettings = {
+  mode: "default",
+  provider: "gemini",
+  apiKey: "",
+  model: "",
+  baseUrl: "",
+  cli: "claude",
+};
