@@ -17,8 +17,8 @@ export function BottomNav({ lang }: { lang: Lang }) {
   if (/\/recipe\/[^/]+\/cook/.test(rest)) return null;
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]">
-      <ul className="grid grid-cols-5">
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
         {ITEMS.map((item) => {
           const active = item.path === "" ? rest === "" || rest === "/" : rest.startsWith(item.path);
           const isAdd = item.path === "/add";
@@ -27,16 +27,16 @@ export function BottomNav({ lang }: { lang: Lang }) {
               <Link
                 to={href(lang, item.path)}
                 aria-current={active ? "page" : undefined}
-                className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[0.8rem] font-semibold ${
+                className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[0.78rem] font-semibold ${
                   active ? "text-chilli" : "text-ink-soft"
                 }`}
               >
                 {isAdd ? (
-                  <span className="-my-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-chilli text-cream">
-                    <Icon name="plus" size={22} />
+                  <span className="-my-1.5 flex h-10 w-10 items-center justify-center rounded-full bg-chilli text-paper shadow-sm">
+                    <Icon name="plus" size={21} />
                   </span>
                 ) : (
-                  <Icon name={item.icon} size={24} filled={active} />
+                  <Icon name={item.icon} size={22} filled={active} />
                 )}
                 <span>{t(lang, item.key)}</span>
               </Link>

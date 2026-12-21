@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { BottomNav } from "./components/BottomNav";
+import { Logo } from "./components/Logo";
 import { AuthModal } from "./components/RecipeBits";
 import { TopBar } from "./components/TopBar";
 import { AppProvider } from "./lib/AppContext";
-import { isLang } from "./lib/i18n";
+import { href, isLang, t } from "./lib/i18n";
 import type { Lang } from "./lib/types";
 import { AddPage } from "./pages/AddPage";
 import { CookPage } from "./pages/CookPage";
@@ -13,6 +14,41 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { RecipePage } from "./pages/RecipePage";
 import { SavedPage } from "./pages/SavedPage";
 import { SearchPage } from "./pages/SearchPage";
+
+function EditorialFooter({ lang }: { lang: Lang }) {
+  return (
+    <footer className="mt-20 hidden border-t border-line bg-cream-deep/45 lg:block">
+      <div className="mx-auto flex max-w-[1400px] items-start justify-between gap-12 px-10 py-12 text-sm text-ink-soft">
+        <div className="max-w-sm">
+          <div className="flex items-center gap-2.5 text-ink">
+            <Logo size={28} />
+            <span className="font-display text-xl">{t(lang, "appName")}</span>
+          </div>
+          <p className="mt-3 leading-relaxed">
+            {t(lang, "tagline")}. {t(lang, "nutritionNote")}
+          </p>
+        </div>
+        <div className="flex gap-12">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink">{t(lang, "appName")}</p>
+            <ul className="space-y-1.5">
+              <li><Link to={href(lang)} className="hover:text-chilli">{t(lang, "navHome")}</Link></li>
+              <li><Link to={href(lang, "/search")} className="hover:text-chilli">{t(lang, "navSearch")}</Link></li>
+              <li><Link to={href(lang, "/add")} className="hover:text-chilli">{t(lang, "addTitle")}</Link></li>
+            </ul>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink">{t(lang, "language")}</p>
+            <ul className="space-y-1.5">
+              <li><Link to="/en" className="hover:text-chilli">English</Link></li>
+              <li><Link to="/hi" className="hover:text-chilli">हिंदी</Link></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
 
 function Shell({ children, fullScreen = false }: { children: (lang: Lang) => React.ReactNode; fullScreen?: boolean }) {
   const { lang: rawLang } = useParams();
@@ -32,9 +68,12 @@ function Shell({ children, fullScreen = false }: { children: (lang: Lang) => Rea
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-cream shadow-[0_0_0_1px_var(--color-line)]">
+    <div className="flex min-h-dvh flex-col bg-cream">
       <TopBar lang={lang} />
-      <main className="flex-1 pb-24">{children(lang)}</main>
+      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+        {children(lang)}
+      </main>
+      <EditorialFooter lang={lang} />
       <BottomNav lang={lang} />
       <AuthModal lang={lang} />
     </div>

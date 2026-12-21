@@ -1,51 +1,84 @@
 @import "tailwindcss";
 
 /*
-  Phodni Diaries design tokens.
-  Warm kitchen palette: turmeric, chilli, curry leaf, on a cream page.
+  Phodni Diaries — Editorial Monograph Design System
+  Warm cotton paper, roasted tamarind ink, Kashmiri chilli terracotta accent.
 */
 @theme {
-  --color-cream: #fff8ee;
+  --color-cream: #faf6f0;
+  --color-cream-deep: #f2ebe1;
   --color-paper: #ffffff;
-  --color-ink: #2b1d14;
-  --color-ink-soft: #6b5a4c;
-  --color-line: #eaded0;
-  --color-turmeric: #e3a018;
-  --color-turmeric-soft: #fdf0d2;
-  --color-chilli: #b33a2b;
-  --color-chilli-soft: #f8e1dc;
-  --color-leaf: #3e7b3a;
-  --color-leaf-soft: #e3efdf;
-  --color-nonveg: #a12c22;
+  --color-ink: #1f1712;
+  --color-ink-soft: #6a5c52;
+  --color-line: #e7ddd1;
+  --color-line-strong: #d5c7b7;
+  --color-turmeric: #d69316;
+  --color-turmeric-soft: #faf0d7;
+  --color-chilli: #b53b27;
+  --color-chilli-dark: #9c3120;
+  --color-chilli-soft: #f7e4df;
+  --color-leaf: #2f6e39;
+  --color-leaf-soft: #e6f0e6;
+  --color-egg: #c48318;
+  --color-nonveg: #9e2a22;
 
-  --font-sans: "Mukta", system-ui, sans-serif;
-  --font-display: "Rozha One", Georgia, serif;
+  --font-sans: "Mukta", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", "Rozha One", serif;
+  --font-hi-display: "Rozha One", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --radius-card: 1rem;
+  --radius-card: 1.25rem;
+  --radius-panel: 1.5rem;
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
   -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--color-cream);
+  background-color: var(--color-cream);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 17px;
-  line-height: 1.5;
+  line-height: 1.55;
   margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Devanagari needs a little more line height. */
+/* Subtle cotton-paper grain overlay — fixed pseudo-element, zero layout cost. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 :lang(hi) body {
-  line-height: 1.65;
+  line-height: 1.68;
 }
 
 .font-display {
   font-family: var(--font-display);
+  font-optical-sizing: auto;
   font-weight: 400;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.022em;
+}
+
+:lang(hi) .font-display {
+  font-family: var(--font-hi-display);
+  letter-spacing: 0.005em;
+  line-height: 1.18;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .no-scrollbar {
@@ -55,18 +88,115 @@ body {
   display: none;
 }
 
+/* Tactile press feedback */
+.press-tactile {
+  transition:
+    transform 180ms var(--ease-editorial),
+    background-color 180ms var(--ease-editorial),
+    border-color 180ms var(--ease-editorial),
+    color 180ms var(--ease-editorial),
+    box-shadow 220ms var(--ease-editorial);
+}
+.press-tactile:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* Subtle editorial card hover elevation */
+.editorial-card {
+  transition:
+    transform 320ms var(--ease-editorial),
+    border-color 280ms var(--ease-editorial),
+    box-shadow 320ms var(--ease-editorial);
+}
+.editorial-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-line-strong);
+  box-shadow: 0 18px 40px -24px rgba(31, 23, 18, 0.22);
+}
+
+.editorial-card img,
+.editorial-card svg.dish-svg {
+  transition: transform 620ms var(--ease-editorial);
+}
+.editorial-card:hover img,
+.editorial-card:hover svg.dish-svg {
+  transform: scale(1.035);
+}
+
+/* Staggered reveal animations */
+@keyframes fadeUpEditorial {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal {
+  animation: fadeUpEditorial 580ms var(--ease-editorial) both;
+}
+.reveal-delay-1 {
+  animation-delay: 80ms;
+}
+.reveal-delay-2 {
+  animation-delay: 160ms;
+}
+.reveal-delay-3 {
+  animation-delay: 240ms;
+}
+
+/* Skeletal shimmer loader */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #f2ebe1 25%, #faf6f0 50%, #f2ebe1 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Hairline keycap hint on desktop cook mode */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-paper);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
 @media print {
   header,
   nav,
+  footer,
   aside,
-  .no-print {
+  .no-print,
+  body::before {
     display: none !important;
   }
   body {

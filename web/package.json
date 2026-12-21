@@ -10,6 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/mukta": "^5.2.5",
     "@fontsource/rozha-one": "^5.2.5",
     "react": "^19.0.0",

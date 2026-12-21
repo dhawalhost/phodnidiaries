@@ -6,12 +6,13 @@ import { PERSONAS, type DietType, type EnrichedRecipe, type Lang } from "../lib/
 import { DishArt } from "./DishArt";
 import { Icon } from "./Icon";
 
-export function DietDot({ type, size = 16 }: { type: DietType; size?: number }) {
-  const color = type === "veg" ? "var(--color-leaf)" : type === "egg" ? "#c98a12" : "var(--color-nonveg)";
+export function DietDot({ type, size = 15 }: { type: DietType; size?: number }) {
+  const color =
+    type === "veg" ? "var(--color-leaf)" : type === "egg" ? "var(--color-egg)" : "var(--color-nonveg)";
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
-      <rect x="1" y="1" width="14" height="14" rx="2" fill="#fff" stroke={color} strokeWidth="1.6" />
-      {type === "nonveg" ? <path d="M8 4l4 7H4z" fill={color} /> : <circle cx="8" cy="8" r="3.6" fill={color} />}
+      <rect x="1" y="1" width="14" height="14" rx="2" fill="#fff" stroke={color} strokeWidth="1.5" />
+      {type === "nonveg" ? <path d="M8 4l4 7H4z" fill={color} /> : <circle cx="8" cy="8" r="3.4" fill={color} />}
     </svg>
   );
 }
@@ -19,12 +20,13 @@ export function DietDot({ type, size = 16 }: { type: DietType; size?: number }) 
 export function ChefHats({ level, lang }: { level: 1 | 2 | 3; lang: Lang }) {
   const label = t(lang, level === 1 ? "difficulty1" : level === 2 ? "difficulty2" : "difficulty3");
   return (
-    <span className="inline-flex items-center gap-1" title={label}>
-      <span aria-hidden="true" className="tracking-tighter">
+    <span className="inline-flex items-center gap-1.5 text-ink-soft" title={label}>
+      <span aria-hidden="true" className="inline-flex gap-0.5">
         {[1, 2, 3].map((i) => (
-          <span key={i} className={i <= level ? "text-ink" : "text-line"}>
-            ●
-          </span>
+          <span
+            key={i}
+            className={`inline-block h-1.5 w-1.5 rounded-full ${i <= level ? "bg-ink" : "bg-line-strong"}`}
+          />
         ))}
       </span>
       <span>{label}</span>
@@ -32,48 +34,139 @@ export function ChefHats({ level, lang }: { level: 1 | 2 | 3; lang: Lang }) {
   );
 }
 
+export function MacroBar({
+  protein,
+  carbs,
+  fat,
+  className = "h-1.5",
+}: {
+  protein: number;
+  carbs: number;
+  fat: number;
+  className?: string;
+}) {
+  const p = protein * 4;
+  const c = carbs * 4;
+  const f = fat * 9;
+  const sum = p + c + f || 1;
+  return (
+    <div className={`flex overflow-hidden rounded-full bg-cream-deep ${className}`} aria-hidden="true">
+      <div style={{ width: `${(p / sum) * 100}%` }} className="bg-leaf" />
+      <div style={{ width: `${(c / sum) * 100}%` }} className="bg-turmeric" />
+      <div style={{ width: `${(f / sum) * 100}%` }} className="bg-chilli" />
+    </div>
+  );
+}
+
+/**
+ * Editorial Dish Card.
+ * variant="editorial": vertical framed monograph card (zero text overlaid on photo).
+ * variant="ledger": horizontal split editorial card for lists, zig-zag spreads, and desktop index.
+ */
 export function RecipeCard({
   recipe,
   lang,
+  variant = "editorial",
   wide = false,
+  className = "",
 }: {
   recipe: EnrichedRecipe;
   lang: Lang;
+  variant?: "editorial" | "ledger";
   wide?: boolean;
+  className?: string;
 }) {
+  const kcal = recipe.nutrition.nutritionPending
+    ? "—"
+    : `${Math.round(recipe.nutrition.perServing.kcal / 5) * 5}`;
+  const isLedger = variant === "ledger";
+
+  if (isLedger) {
+    return (
+      <Link
+        to={href(lang, `/recipe/${recipe.slug}`)}
+        className={`editorial-card group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-paper sm:flex-row ${className}`}
+      >
+        <div className="aspect-[16/10] w-full shrink-0 overflow-hidden bg-cream-deep sm:aspect-[4/3] sm:w-44 lg:w-48">
+          <DishArt recipe={recipe} className="h-full w-full" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-between p-4 sm:p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-[0.72rem] font-semibold uppercase tracking-[0.09em] text-ink-soft">
+              <span className="inline-flex items-center gap-2">
+                <DietDot type={recipe.diet.type} size={13} />
+                {tx(lang, recipe.region)}
+              </span>
+              {recipe.sponsoredBy && (
+                <span className="rounded-full bg-turmeric-soft px-2 py-0.5 text-[0.65rem] text-ink">
+                  {t(lang, "sponsoredBy")} {recipe.sponsoredBy}
+                </span>
+              )}
+            </div>
+            <h3 className="mt-1.5 font-display text-[1.45rem] leading-snug text-ink transition-colors group-hover:text-chilli">
+              {tx(lang, recipe.title)}
+            </h3>
+            <p className="mt-1 line-clamp-2 text-[0.95rem] leading-relaxed text-ink-soft">
+              {tx(lang, recipe.description)}
+            </p>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3 text-xs font-medium text-ink-soft">
+            <span className="font-mono-num inline-flex items-center gap-1 text-ink">
+              <Icon name="clock" size={14} className="text-ink-soft" />
+              {totalMin(recipe)}m
+            </span>
+            <ChefHats level={recipe.difficulty} lang={lang} />
+            <span className="font-mono-num ml-auto text-ink">
+              {kcal} <span className="font-sans text-ink-soft">{t(lang, "kcal")}</span>
+            </span>
+          </div>
+        </div>
+      </Link>
+    );
+  }
+
   return (
     <Link
       to={href(lang, `/recipe/${recipe.slug}`)}
-      className={`block overflow-hidden rounded-[var(--radius-card)] border border-line bg-paper ${
-        wide ? "w-full" : "w-[15.5rem] shrink-0"
-      }`}
+      className={`editorial-card group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-paper ${
+        wide ? "w-full" : "w-[17rem] shrink-0 sm:w-[19rem]"
+      } ${className}`}
     >
-      <div className="relative">
-        <DishArt recipe={recipe} className="block aspect-[20/13] w-full" />
-        {recipe.sponsoredBy && (
-          <span className="absolute left-2 top-2 rounded-full bg-ink/85 px-2.5 py-0.5 text-xs font-semibold text-cream">
-            {t(lang, "sponsoredBy")} {recipe.sponsoredBy}
-          </span>
-        )}
+      <div className="aspect-[4/3] w-full overflow-hidden bg-cream-deep">
+        <DishArt recipe={recipe} className="h-full w-full" />
       </div>
-      <div className="p-3">
-        <div className="flex items-start gap-2">
-          <span className="mt-1.5">
-            <DietDot type={recipe.diet.type} />
-          </span>
-          <h3 className="text-[1.05rem] font-semibold leading-snug">{tx(lang, recipe.title)}</h3>
+      <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+        <div>
+          <div className="flex items-center justify-between gap-2 text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-ink-soft">
+            <span className="inline-flex items-center gap-2">
+              <DietDot type={recipe.diet.type} size={13} />
+              {tx(lang, recipe.region)}
+            </span>
+            {recipe.nutrition.highProtein && (
+              <span className="text-leaf">{t(lang, "filterProtein")}</span>
+            )}
+          </div>
+          <h3 className="mt-2 font-display text-[1.4rem] leading-snug text-ink transition-colors group-hover:text-chilli">
+            {tx(lang, recipe.title)}
+          </h3>
+          {recipe.sponsoredBy && (
+            <p className="mt-1 text-xs font-semibold text-turmeric">
+              {t(lang, "sponsoredBy")} {recipe.sponsoredBy}
+            </p>
+          )}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
-          <span className="inline-flex items-center gap-1">
-            <Icon name="clock" size={15} />
-            {totalMin(recipe)} {t(lang, "min")}
-          </span>
-          <ChefHats level={recipe.difficulty} lang={lang} />
-          <span className="inline-flex items-center gap-1">
-            <Icon name="flame" size={15} />
-            {recipe.nutrition.nutritionPending
-              ? "—"
-              : `${Math.round(recipe.nutrition.perServing.kcal / 5) * 5} ${t(lang, "kcal")}`}
+
+        <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs text-ink-soft">
+          <div className="flex items-center gap-3">
+            <span className="font-mono-num inline-flex items-center gap-1 text-ink">
+              <Icon name="clock" size={14} className="text-ink-soft" />
+              {totalMin(recipe)}m
+            </span>
+            <ChefHats level={recipe.difficulty} lang={lang} />
+          </div>
+          <span className="font-mono-num text-ink">
+            {kcal} <span className="font-sans text-ink-soft">{t(lang, "kcal")}</span>
           </span>
         </div>
       </div>
@@ -81,20 +174,32 @@ export function RecipeCard({
   );
 }
 
+export function SkeletonCard() {
+  return (
+    <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-paper">
+      <div className="skeleton-shimmer aspect-[4/3] w-full" />
+      <div className="space-y-3 p-5">
+        <div className="skeleton-shimmer h-3 w-24 rounded-full" />
+        <div className="skeleton-shimmer h-6 w-3/4 rounded-lg" />
+        <div className="skeleton-shimmer h-3 w-full rounded-full" />
+      </div>
+    </div>
+  );
+}
+
+/** Calm magazine-grade ad placeholder. Never rendered in cook mode. */
 export function AdSlot({ lang, compact = false }: { lang: Lang; compact?: boolean }) {
   return (
     <aside
       aria-label={t(lang, "ad")}
-      className={`flex items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line bg-paper/60 px-3 text-center text-sm text-ink-soft ${
-        compact ? "h-20" : "h-28"
+      className={`flex flex-col items-center justify-center rounded-2xl border border-line bg-cream-deep/65 px-5 text-center ${
+        compact ? "py-5" : "py-8"
       }`}
     >
-      <span>
-        <span className="mr-2 rounded bg-line px-1.5 py-0.5 text-xs font-semibold uppercase text-ink">
-          {t(lang, "ad")}
-        </span>
-        {t(lang, "adPlaceholder")}
+      <span className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+        {t(lang, "ad")}
       </span>
+      <p className="mt-1 text-sm text-ink-soft">{t(lang, "adPlaceholder")}</p>
     </aside>
   );
 }
@@ -103,19 +208,31 @@ export function SponsoredBanner({ recipe, lang }: { recipe: EnrichedRecipe; lang
   return (
     <Link
       to={href(lang, `/recipe/${recipe.slug}`)}
-      className="flex items-center gap-3 overflow-hidden rounded-[var(--radius-card)] border border-turmeric bg-turmeric-soft p-3"
+      className="editorial-card group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-turmeric/40 bg-turmeric-soft sm:flex-row sm:items-center"
     >
-      <DishArt recipe={recipe} className="h-16 w-20 shrink-0 rounded-xl" />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">
-          {t(lang, "sponsoredBy")} {recipe.sponsoredBy}
-        </p>
-        <p className="truncate text-base font-bold text-ink">{tx(lang, recipe.title)}</p>
-        <p className="text-sm text-ink-soft">
-          {totalMin(recipe)} {t(lang, "min")} · {Math.round(recipe.nutrition.perServing.kcal / 5) * 5} {t(lang, "kcal")}
-        </p>
+      <div className="aspect-[16/9] w-full shrink-0 overflow-hidden sm:aspect-[4/3] sm:w-48">
+        <DishArt recipe={recipe} className="h-full w-full" />
       </div>
-      <Icon name="chevron-right" className="shrink-0 text-ink-soft" />
+      <div className="flex flex-1 items-center justify-between gap-4 p-5 sm:p-6">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+            {t(lang, "sponsoredBy")} {recipe.sponsoredBy}
+          </p>
+          <p className="mt-1 font-display text-2xl leading-tight text-ink group-hover:text-chilli">
+            {tx(lang, recipe.title)}
+          </p>
+          <p className="mt-1 text-sm text-ink-soft">
+            <span className="font-mono-num">{totalMin(recipe)}</span> {t(lang, "min")} ·{" "}
+            <span className="font-mono-num">
+              {Math.round(recipe.nutrition.perServing.kcal / 5) * 5}
+            </span>{" "}
+            {t(lang, "kcal")} {t(lang, "perPerson")}
+          </p>
+        </div>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/15 bg-paper text-ink transition-transform group-hover:translate-x-1">
+          <Icon name="chevron-right" size={18} />
+        </span>
+      </div>
     </Link>
   );
 }
@@ -128,27 +245,32 @@ export function AuthModal({ lang }: { lang: Lang }) {
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-4 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/55 p-4 backdrop-blur-xs sm:items-center"
       onClick={closeAuth}
     >
       <div
-        className="w-full max-w-sm rounded-2xl bg-cream p-5 shadow-xl"
+        className="reveal w-full max-w-sm rounded-3xl border border-line bg-cream p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-2xl">{t(lang, "loginRequiredTitle")}</h2>
-          <button type="button" onClick={closeAuth} aria-label={t(lang, "close")} className="p-1 text-ink-soft">
+          <h2 className="font-display text-2xl text-ink">{t(lang, "loginRequiredTitle")}</h2>
+          <button
+            type="button"
+            onClick={closeAuth}
+            aria-label={t(lang, "close")}
+            className="rounded-full p-1.5 text-ink-soft hover:bg-cream-deep hover:text-ink"
+          >
             <Icon name="x" />
           </button>
         </div>
-        <p className="mt-2 text-sm text-ink-soft">{t(lang, "loginRequiredSub")}</p>
-        <div className="mt-4 space-y-2">
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{t(lang, "loginRequiredSub")}</p>
+        <div className="mt-5 space-y-2.5">
           {(["meena", "dhawal"] as const).map((id) => (
             <button
               key={id}
               type="button"
               onClick={() => completeAuth(id)}
-              className="flex h-12 w-full items-center justify-between rounded-full bg-ink px-5 font-semibold text-cream"
+              className="press-tactile flex h-12 w-full items-center justify-between rounded-full bg-ink px-5 text-sm font-semibold text-cream hover:bg-chilli"
             >
               <span>
                 {t(lang, "continueAs")} {PERSONAS[id].name}
