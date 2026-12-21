@@ -34,15 +34,15 @@ type Request struct {
 
 // Pipeline runs the 10-step AI import pipeline asynchronously.
 type Pipeline struct {
-	store          *store.Store
-	anthropicKey   string
-	geminiKey      string
-	stageDelay     time.Duration
-	httpClient     *http.Client
+	store        store.Repository
+	anthropicKey string
+	geminiKey    string
+	stageDelay   time.Duration
+	httpClient   *http.Client
 }
 
 // New creates a Pipeline. Reads ANTHROPIC_API_KEY / GEMINI_API_KEY from environment.
-func New(s *store.Store) *Pipeline {
+func New(s store.Repository) *Pipeline {
 	return &Pipeline{
 		store:        s,
 		anthropicKey: strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),

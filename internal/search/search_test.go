@@ -1,42 +1,30 @@
 package search_test
 
 import (
-	"encoding/json"
-	"io/fs"
 	"testing"
 
-	"github.com/dhawalhost/phodnidiaries/data"
 	"github.com/dhawalhost/phodnidiaries/internal/model"
 	"github.com/dhawalhost/phodnidiaries/internal/nutrition"
 	"github.com/dhawalhost/phodnidiaries/internal/search"
+	"github.com/dhawalhost/phodnidiaries/internal/testfixtures"
 )
 
-func loadSearchFixtures(t *testing.T) (map[string]model.Ingredient, []model.EnrichedRecipe) {
-	t.Helper()
-	var ings []model.Ingredient
-	b, _ := data.FS.ReadFile("ingredients.json")
-	if err := json.Unmarshal(b, &ings); err != nil {
-		t.Fatal(err)
-	}
+func loadSearchFixtures() (map[string]model.Ingredient, []model.EnrichedRecipe) {
+	ings := testfixtures.Ingredients()
 	ingMap := make(map[string]model.Ingredient, len(ings))
 	for _, ing := range ings {
 		ingMap[ing.ID] = ing
 	}
-	matches, _ := fs.Glob(data.FS, "recipes/*.json")
-	var recipes []model.EnrichedRecipe
-	for _, m := range matches {
-		rb, _ := data.FS.ReadFile(m)
-		var r model.Recipe
-		if err := json.Unmarshal(rb, &r); err != nil {
-			t.Fatal(err)
-		}
+	raw := testfixtures.Recipes()
+	recipes := make([]model.EnrichedRecipe, 0, len(raw))
+	for _, r := range raw {
 		recipes = append(recipes, nutrition.Enrich(r, ingMap))
 	}
 	return ingMap, recipes
 }
 
 func TestSearchHinglishAndDevanagari(t *testing.T) {
-	ingMap, recipes := loadSearchFixtures(t)
+	ingMap, recipes := loadSearchFixtures()
 	cases := []struct {
 		q    string
 		want string
@@ -69,7 +57,7 @@ func TestSearchHinglishAndDevanagari(t *testing.T) {
 }
 
 func TestKitchenMatches(t *testing.T) {
-	ingMap, recipes := loadSearchFixtures(t)
+	ingMap, recipes := loadSearchFixtures()
 	have := []string{"egg", "onion", "tomato", "green-chilli", "coriander-leaves"}
 	matches := search.KitchenMatches(recipes, ingMap, have)
 	if len(matches) == 0 || matches[0].Recipe.Slug != "masala-omelette" || len(matches[0].Missing) != 0 {

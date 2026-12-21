@@ -1,61 +1,26 @@
 package nutrition_test
 
 import (
-	"encoding/json"
-	"io/fs"
 	"math"
 	"testing"
 
-	"github.com/dhawalhost/phodnidiaries/data"
 	"github.com/dhawalhost/phodnidiaries/internal/model"
 	"github.com/dhawalhost/phodnidiaries/internal/nutrition"
+	"github.com/dhawalhost/phodnidiaries/internal/testfixtures"
 )
 
-func loadFixtures(t *testing.T) (map[string]model.Ingredient, []model.Recipe, map[string]bool) {
-	t.Helper()
-	var ings []model.Ingredient
-	b, err := data.FS.ReadFile("ingredients.json")
-	if err != nil {
-		t.Fatalf("read ingredients.json: %v", err)
-	}
-	if err := json.Unmarshal(b, &ings); err != nil {
-		t.Fatalf("parse ingredients.json: %v", err)
-	}
+func loadFixtures() (map[string]model.Ingredient, []model.Recipe, map[string]bool) {
+	ings := testfixtures.Ingredients()
 	ingMap := make(map[string]model.Ingredient, len(ings))
 	for _, ing := range ings {
 		ingMap[ing.ID] = ing
 	}
-
-	var glossary []model.GlossaryTerm
-	gb, err := data.FS.ReadFile("glossary.json")
-	if err != nil {
-		t.Fatalf("read glossary.json: %v", err)
-	}
-	if err := json.Unmarshal(gb, &glossary); err != nil {
-		t.Fatalf("parse glossary.json: %v", err)
-	}
+	glossary := testfixtures.Glossary()
 	glossIDs := make(map[string]bool, len(glossary))
 	for _, g := range glossary {
 		glossIDs[g.ID] = true
 	}
-
-	matches, err := fs.Glob(data.FS, "recipes/*.json")
-	if err != nil {
-		t.Fatalf("glob recipes: %v", err)
-	}
-	var recipes []model.Recipe
-	for _, m := range matches {
-		rb, err := data.FS.ReadFile(m)
-		if err != nil {
-			t.Fatalf("read %s: %v", m, err)
-		}
-		var r model.Recipe
-		if err := json.Unmarshal(rb, &r); err != nil {
-			t.Fatalf("parse %s: %v", m, err)
-		}
-		recipes = append(recipes, r)
-	}
-	return ingMap, recipes, glossIDs
+	return ingMap, testfixtures.Recipes(), glossIDs
 }
 
 func findRecipe(t *testing.T, recipes []model.Recipe, slug string) model.Recipe {
@@ -70,7 +35,7 @@ func findRecipe(t *testing.T, recipes []model.Recipe, slug string) model.Recipe 
 }
 
 func TestToGrams(t *testing.T) {
-	ingMap, _, _ := loadFixtures(t)
+	ingMap, _, _ := loadFixtures()
 	g, err := nutrition.ToGrams(ingMap["toor-dal"], 1, "cup")
 	if err != nil || math.Abs(g-199.2) > 0.1 {
 		t.Fatalf("expected ~199.2g for 1 cup toor-dal, got %.2f (err=%v)", g, err)
@@ -82,7 +47,7 @@ func TestToGrams(t *testing.T) {
 }
 
 func TestEverySeedRecipeValid(t *testing.T) {
-	ingMap, recipes, glossIDs := loadFixtures(t)
+	ingMap, recipes, glossIDs := loadFixtures()
 	if len(recipes) != 6 {
 		t.Fatalf("expected 6 seed recipes, got %d", len(recipes))
 	}
@@ -122,7 +87,7 @@ func TestEverySeedRecipeValid(t *testing.T) {
 }
 
 func TestNutritionScaling(t *testing.T) {
-	ingMap, recipes, _ := loadFixtures(t)
+	ingMap, recipes, _ := loadFixtures()
 	dal := findRecipe(t, recipes, "dal-tadka")
 	per := nutrition.Calculate(dal, ingMap).PerServing.Kcal
 	if diff := math.Abs(nutrition.TotalsFor(dal, ingMap, 8).Kcal - per*8); diff > 1e-5 {
@@ -134,7 +99,7 @@ func TestNutritionScaling(t *testing.T) {
 }
 
 func TestPendingNutritionOver10Percent(t *testing.T) {
-	ingMap, _, _ := loadFixtures(t)
+	ingMap, _, _ := loadFixtures()
 	r := model.Recipe{
 		Slug:         "mystery-dish",
 		BaseServings: 2,
@@ -154,7 +119,7 @@ func TestPendingNutritionOver10Percent(t *testing.T) {
 }
 
 func TestDisplayAmount(t *testing.T) {
-	ingMap, recipes, _ := loadFixtures(t)
+	ingMap, recipes, _ := loadFixtures()
 	om := findRecipe(t, recipes, "masala-omelette")
 	var egg model.RecipeItem
 	for _, it := range om.Groups[0].Items {
@@ -184,7 +149,7 @@ func TestDisplayAmount(t *testing.T) {
 }
 
 func TestDietLabels(t *testing.T) {
-	ingMap, recipes, _ := loadFixtures(t)
+	ingMap, recipes, _ := loadFixtures()
 	if got := nutrition.DietOf(findRecipe(t, recipes, "dal-tadka"), ingMap).Type; got != "veg" {
 		t.Fatalf("dal-tadka expected veg, got %s", got)
 	}
@@ -194,7 +159,6 @@ func TestDietLabels(t *testing.T) {
 	if got := nutrition.DietOf(findRecipe(t, recipes, "chicken-curry"), ingMap).Type; got != "nonveg" {
 		t.Fatalf("chicken-curry expected nonveg, got %s", got)
 	}
-
 	contains := func(list []string, target string) bool {
 		for _, v := range list {
 			if v == target {

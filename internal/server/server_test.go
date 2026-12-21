@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -13,14 +15,12 @@ import (
 	"github.com/dhawalhost/phodnidiaries/internal/model"
 	"github.com/dhawalhost/phodnidiaries/internal/server"
 	"github.com/dhawalhost/phodnidiaries/internal/store"
+	"github.com/dhawalhost/phodnidiaries/internal/testfixtures"
 )
 
 func newTestServer(t *testing.T) (*server.Server, *importer.Pipeline) {
 	t.Helper()
-	s, err := store.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := store.NewMemory(testfixtures.Ingredients(), testfixtures.Glossary(), testfixtures.Recipes())
 	p := importer.New(s)
 	p.SetStageDelay(0)
 	dist := fstest.MapFS{
@@ -39,13 +39,16 @@ func TestSSRRecipeSEOAndJSONLD(t *testing.T) {
 		want []string
 	}{
 		{"/en/recipe/dal-tadka", []string{`lang="en"`, `"@type":"Recipe"`, "Dal Tadka", "calories"}},
-		{"/hi/recipe/dal-tadka", []string{`lang="hi"`, `"@type":"Recipe"`, "दाल तड़का", "hreflang=\"hi\""}},
+		{"/hi/recipe/dal-tadka", []string{`lang="hi"`, `"@type":"Recipe"`, "दाल तड़का", `hreflang="hi"`}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 		rec := httptest.NewRecorder()
 		srv.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s returned %d", tc.path, rec.Code)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-cache" {
+			t.Fatalf("expected Cache-Control: no-cache on HTML, got %q", cc)
 		}
 		body := rec.Body.String()
 		for _, w := range tc.want {
@@ -60,6 +63,50 @@ func TestSSRRecipeSEOAndJSONLD(t *testing.T) {
 	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for unknown recipe, got %d", rec.Code)
+	}
+}
+
+func TestWebDistHotSwapAndCacheHeaders(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(`<!doctype html><html lang="en"><head><title>Phodni Diaries</title><meta name="description" content="Phodni Diaries description" /></head><body>UI-V1</body></html>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "app-1.js"), []byte(`console.log("v1")`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := store.NewMemory(testfixtures.Ingredients(), testfixtures.Glossary(), testfixtures.Recipes())
+	p := importer.New(s)
+	srv := server.New(s, p, os.DirFS(dir))
+
+	// Check v1 HTML + no-cache
+	r1 := httptest.NewRecorder()
+	srv.ServeHTTP(r1, httptest.NewRequest(http.MethodGet, "/en", nil))
+	if r1.Code != http.StatusOK || !strings.Contains(r1.Body.String(), "UI-V1") {
+		t.Fatalf("expected UI-V1, got code=%d body=%s", r1.Code, r1.Body.String())
+	}
+	if cc := r1.Header().Get("Cache-Control"); cc != "no-cache" {
+		t.Fatalf("expected no-cache on HTML, got %q", cc)
+	}
+
+	// Check immutable header on /assets/*
+	ra := httptest.NewRecorder()
+	srv.ServeHTTP(ra, httptest.NewRequest(http.MethodGet, "/assets/app-1.js", nil))
+	if cc := ra.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("expected immutable cache header on /assets/app-1.js, got %q", cc)
+	}
+
+	// Swap index.html on disk WITHOUT restarting the server
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(`<!doctype html><html lang="en"><head><title>Phodni Diaries</title><meta name="description" content="Phodni Diaries description" /></head><body>UI-V2</body></html>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r2 := httptest.NewRecorder()
+	srv.ServeHTTP(r2, httptest.NewRequest(http.MethodGet, "/en", nil))
+	if r2.Code != http.StatusOK || !strings.Contains(r2.Body.String(), "UI-V2") {
+		t.Fatalf("expected hot-swapped UI-V2 without restart, got code=%d body=%s", r2.Code, r2.Body.String())
 	}
 }
 
@@ -134,7 +181,6 @@ func TestImportSubmitModeratePublishAndSSR(t *testing.T) {
 func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	// 1. Suggest edit -> expire -> approve
 	editBody, _ := json.Marshal(map[string]any{
 		"proposerId":   "meena",
 		"proposerName": "Meena",
@@ -167,7 +213,6 @@ func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
 		t.Fatalf("resolve edit status %d", rrec.Code)
 	}
 
-	// 2. Three distinct reports auto-hide recipe
 	for i, user := range []string{"u1", "u2", "u3"} {
 		repBody, _ := json.Marshal(map[string]string{
 			"reporterId":   user,

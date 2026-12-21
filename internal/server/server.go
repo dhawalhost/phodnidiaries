@@ -21,14 +21,14 @@ import (
 
 // Server wires HTTP API endpoints, SSR SEO injection, and embedded SPA assets.
 type Server struct {
-	store    *store.Store
+	store    store.Repository
 	pipeline *importer.Pipeline
 	distFS   fs.FS
 	mux      *http.ServeMux
 }
 
 // New creates a new HTTP server handler.
-func New(s *store.Store, p *importer.Pipeline, distFS fs.FS) *Server {
+func New(s store.Repository, p *importer.Pipeline, distFS fs.FS) *Server {
 	srv := &Server{
 		store:    s,
 		pipeline: p,
@@ -457,6 +457,11 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	rel := strings.TrimPrefix(cleanPath, "/")
 	if rel != "" && !strings.HasSuffix(cleanPath, "/") {
 		if info, err := fs.Stat(s.distFS, rel); err == nil && !info.IsDir() {
+			if strings.HasPrefix(rel, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			http.FileServer(http.FS(s.distFS)).ServeHTTP(w, r)
 			return
 		}
@@ -555,6 +560,7 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	page = strings.Replace(page, `content="Phodni Diaries description"`, `content="`+html.EscapeString(desc)+`"`, 1)
 	page = strings.Replace(page, "</head>", headInject.String()+"</head>", 1)
 
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(page))

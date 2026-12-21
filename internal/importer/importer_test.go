@@ -5,13 +5,15 @@ import (
 
 	"github.com/dhawalhost/phodnidiaries/internal/importer"
 	"github.com/dhawalhost/phodnidiaries/internal/store"
+	"github.com/dhawalhost/phodnidiaries/internal/testfixtures"
 )
 
+func newTestStore() store.Repository {
+	return store.NewMemory(testfixtures.Ingredients(), testfixtures.Glossary(), testfixtures.Recipes())
+}
+
 func TestDeterministicImportFlagsNutritionSafetyDuplicate(t *testing.T) {
-	s, err := store.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newTestStore()
 	p := importer.New(s)
 	p.SetStageDelay(0)
 
@@ -48,10 +50,7 @@ Steps:
 }
 
 func TestRajmaAndChickenSafetyWarnings(t *testing.T) {
-	s, err := store.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newTestStore()
 	p := importer.New(s)
 	p.SetStageDelay(0)
 

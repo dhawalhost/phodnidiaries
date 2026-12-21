@@ -1,11 +1,11 @@
--- Phodni Diaries: Initial Postgres Schema (Supabase, Mumbai region)
--- Covers all 16 core tables from the product spec with DPDP Act 2023 considerations.
+-- Phodni Diaries: Initial Postgres Schema (Supabase, Mumbai ap-south-1)
+-- Idempotent DDL covering all core tables from the product spec with DPDP Act 2023 PII separation.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS unaccent;
 
 -- 1. Users (non-sensitive profile; contact info separated below for DPDP access limits)
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     display_name TEXT NOT NULL,
     preferred_lang TEXT NOT NULL DEFAULT 'en' CHECK (preferred_lang IN ('en', 'hi')),
@@ -20,7 +20,7 @@ CREATE TABLE users (
 );
 
 -- Separate restricted table for PII (phone/email) under DPDP data minimization rules.
-CREATE TABLE user_contacts (
+CREATE TABLE IF NOT EXISTS user_contacts (
     user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     email TEXT UNIQUE,
     phone_e164 TEXT UNIQUE,
@@ -29,7 +29,7 @@ CREATE TABLE user_contacts (
 );
 
 -- 2. Ingredients master list (single source of truth for nutrition, diet flags, allergens)
-CREATE TABLE ingredients_master (
+CREATE TABLE IF NOT EXISTS ingredients_master (
     id TEXT PRIMARY KEY,
     name_en TEXT NOT NULL,
     name_hi TEXT NOT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE ingredients_master (
 );
 
 -- 3. Ingredient aliases (English, Hindi, Hinglish, regional names)
-CREATE TABLE ingredient_aliases (
+CREATE TABLE IF NOT EXISTS ingredient_aliases (
     id BIGSERIAL PRIMARY KEY,
     ingredient_id TEXT NOT NULL REFERENCES ingredients_master(id) ON DELETE CASCADE,
     alias TEXT NOT NULL,
@@ -67,10 +67,10 @@ CREATE TABLE ingredient_aliases (
     lang TEXT CHECK (lang IN ('en', 'hi', 'hinglish', 'regional')),
     UNIQUE (ingredient_id, normalised_alias)
 );
-CREATE INDEX idx_ingredient_aliases_trgm ON ingredient_aliases USING gin (normalised_alias gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_ingredient_aliases_trgm ON ingredient_aliases USING gin (normalised_alias gin_trgm_ops);
 
 -- 4. Measures (published definitions for katori, cup, spoon, and piece weights)
-CREATE TABLE measures (
+CREATE TABLE IF NOT EXISTS measures (
     id BIGSERIAL PRIMARY KEY,
     ingredient_id TEXT REFERENCES ingredients_master(id) ON DELETE CASCADE,
     unit TEXT NOT NULL CHECK (unit IN ('g', 'ml', 'tsp', 'tbsp', 'cup', 'katori', 'pinch', 'piece', 'clove', 'inch', 'leaves')),
@@ -82,7 +82,7 @@ CREATE TABLE measures (
 );
 
 -- 5. Recipes
-CREATE TABLE recipes (
+CREATE TABLE IF NOT EXISTS recipes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     slug TEXT NOT NULL UNIQUE,
     owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -111,11 +111,11 @@ CREATE TABLE recipes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_recipes_status_hidden ON recipes (status, is_hidden);
-CREATE INDEX idx_recipes_search_tsv ON recipes USING gin (search_tsv);
+CREATE INDEX IF NOT EXISTS idx_recipes_status_hidden ON recipes (status, is_hidden);
+CREATE INDEX IF NOT EXISTS idx_recipes_search_tsv ON recipes USING gin (search_tsv);
 
 -- 6. Recipe versions (full snapshot for version history & rollback)
-CREATE TABLE recipe_versions (
+CREATE TABLE IF NOT EXISTS recipe_versions (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     version INT NOT NULL,
@@ -127,7 +127,7 @@ CREATE TABLE recipe_versions (
 );
 
 -- 7. Recipe translations (separate bilingual copy & review state)
-CREATE TABLE recipe_translations (
+CREATE TABLE IF NOT EXISTS recipe_translations (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     lang TEXT NOT NULL CHECK (lang IN ('en', 'hi')),
@@ -140,10 +140,10 @@ CREATE TABLE recipe_translations (
     reviewed_at TIMESTAMPTZ,
     UNIQUE (recipe_id, lang)
 );
-CREATE INDEX idx_recipe_translations_title_trgm ON recipe_translations USING gin (title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_recipe_translations_title_trgm ON recipe_translations USING gin (title gin_trgm_ops);
 
 -- 8. Recipe ingredients (grams drive scaling and nutrition)
-CREATE TABLE recipe_ingredients (
+CREATE TABLE IF NOT EXISTS recipe_ingredients (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     group_order INT NOT NULL DEFAULT 0,
@@ -160,12 +160,13 @@ CREATE TABLE recipe_ingredients (
     sub_en TEXT,
     sub_hi TEXT,
     is_to_taste BOOLEAN NOT NULL DEFAULT FALSE,
-    is_optional BOOLEAN NOT NULL DEFAULT FALSE
+    is_optional BOOLEAN NOT NULL DEFAULT FALSE,
+    is_flagged BOOLEAN NOT NULL DEFAULT FALSE
 );
-CREATE INDEX idx_recipe_ingredients_recipe ON recipe_ingredients (recipe_id);
+CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_recipe ON recipe_ingredients (recipe_id);
 
 -- 9. Steps (one row per cook-mode screen)
-CREATE TABLE steps (
+CREATE TABLE IF NOT EXISTS steps (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     step_order INT NOT NULL,
@@ -184,7 +185,7 @@ CREATE TABLE steps (
 );
 
 -- 10. Glossary terms
-CREATE TABLE glossary_terms (
+CREATE TABLE IF NOT EXISTS glossary_terms (
     id TEXT PRIMARY KEY,
     word_en TEXT NOT NULL,
     word_hi TEXT NOT NULL,
@@ -193,54 +194,88 @@ CREATE TABLE glossary_terms (
 );
 
 -- 11. AI imports (audit trail & cost tracking; no PII in prompts)
-CREATE TABLE imports (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+CREATE TABLE IF NOT EXISTS imports (
+    id TEXT PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    user_ref TEXT,
     source_type TEXT NOT NULL CHECK (source_type IN ('text', 'photo', 'website', 'video')),
+    source_url TEXT,
     source_hash TEXT,
     raw_input TEXT,
     stage TEXT NOT NULL DEFAULT 'reading',
+    stage_message_en TEXT NOT NULL DEFAULT '',
+    stage_message_hi TEXT NOT NULL DEFAULT '',
     ai_output JSONB,
+    nutrition_json JSONB,
+    diet_json JSONB,
     flags JSONB NOT NULL DEFAULT '[]',
     safety_warnings JSONB NOT NULL DEFAULT '[]',
     duplicates JSONB NOT NULL DEFAULT '[]',
     model_used TEXT,
     cost_usd NUMERIC(10,6) NOT NULL DEFAULT 0,
+    note TEXT,
+    error_text TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     completed_at TIMESTAMPTZ
 );
-CREATE INDEX idx_imports_source_hash ON imports (source_hash);
+CREATE INDEX IF NOT EXISTS idx_imports_source_hash ON imports (source_hash);
+CREATE INDEX IF NOT EXISTS idx_imports_source_url ON imports (source_url);
+
+-- 11b. Recipe submissions (moderation queue before publishing to recipes)
+CREATE TABLE IF NOT EXISTS recipe_submissions (
+    id TEXT PRIMARY KEY,
+    recipe_json JSONB NOT NULL,
+    author_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    author_ref TEXT NOT NULL DEFAULT '',
+    author_name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'in_review' CHECK (status IN ('draft', 'in_review', 'published', 'needs_changes', 'rejected')),
+    review_note TEXT,
+    safety_warnings JSONB NOT NULL DEFAULT '[]',
+    duplicates JSONB NOT NULL DEFAULT '[]',
+    flags JSONB NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_recipe_submissions_status ON recipe_submissions (status, created_at DESC);
 
 -- 12. Suggested edits (owner approval with 14-day moderator fallback)
-CREATE TABLE edit_suggestions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+CREATE TABLE IF NOT EXISTS edit_suggestions (
+    id TEXT PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    recipe_slug TEXT NOT NULL,
+    recipe_title_en TEXT NOT NULL,
+    recipe_title_hi TEXT NOT NULL,
     proposer_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    proposer_ref TEXT NOT NULL DEFAULT '',
+    proposer_name TEXT NOT NULL DEFAULT '',
+    owner_name TEXT NOT NULL DEFAULT '',
     reason TEXT NOT NULL,
     before_snapshot JSONB NOT NULL,
     after_snapshot JSONB NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'escalated')),
     deadline_at TIMESTAMPTZ NOT NULL DEFAULT (now() + INTERVAL '14 days'),
-    resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    resolved_by TEXT,
     resolution_note TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     resolved_at TIMESTAMPTZ
 );
-CREATE INDEX idx_edit_suggestions_status_deadline ON edit_suggestions (status, deadline_at);
+CREATE INDEX IF NOT EXISTS idx_edit_suggestions_status_deadline ON edit_suggestions (status, deadline_at);
 
 -- 13. Ratings, tips, and questions
-CREATE TABLE ratings (
+CREATE TABLE IF NOT EXISTS ratings (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    user_ref TEXT NOT NULL DEFAULT '',
+    user_name TEXT NOT NULL DEFAULT 'Home cook',
     stars SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
     note TEXT,
     photo_url TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (recipe_id, user_id)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS idx_ratings_recipe_created ON ratings (recipe_id, created_at DESC);
 
-CREATE TABLE tips (
+CREATE TABLE IF NOT EXISTS tips (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -249,7 +284,7 @@ CREATE TABLE tips (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE questions (
+CREATE TABLE IF NOT EXISTS questions (
     id BIGSERIAL PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -262,26 +297,31 @@ CREATE TABLE questions (
 );
 
 -- 14. Reports (3 distinct users hide a recipe pending moderator review)
-CREATE TABLE reports (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+CREATE TABLE IF NOT EXISTS reports (
+    id TEXT PRIMARY KEY,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    recipe_slug TEXT NOT NULL,
+    recipe_title_en TEXT NOT NULL,
+    recipe_title_hi TEXT NOT NULL,
     reporter_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    reporter_ref TEXT NOT NULL,
+    reporter_name TEXT NOT NULL DEFAULT '',
     reason TEXT NOT NULL CHECK (reason IN ('unsafe', 'wrong_nutrition', 'copied', 'offensive', 'spam')),
     details TEXT,
     status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'actioned')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (recipe_id, reporter_id)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS idx_reports_recipe_status ON reports (recipe_id, status);
 
 -- 15. Saved recipes & shopping items
-CREATE TABLE saved_recipes (
+CREATE TABLE IF NOT EXISTS saved_recipes (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     recipe_id UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, recipe_id)
 );
 
-CREATE TABLE shopping_items (
+CREATE TABLE IF NOT EXISTS shopping_items (
     id BIGSERIAL PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     ingredient_id TEXT REFERENCES ingredients_master(id),
@@ -293,7 +333,7 @@ CREATE TABLE shopping_items (
 );
 
 -- 16. Sponsors & ad slots (ASCI disclosures enforced in code)
-CREATE TABLE sponsors (
+CREATE TABLE IF NOT EXISTS sponsors (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     brand_name TEXT NOT NULL,
     campaign_label TEXT NOT NULL,
@@ -304,7 +344,7 @@ CREATE TABLE sponsors (
     is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-CREATE TABLE ad_slots (
+CREATE TABLE IF NOT EXISTS ad_slots (
     id TEXT PRIMARY KEY,
     placement TEXT NOT NULL CHECK (placement IN ('feed', 'recipe_after_ingredients', 'recipe_before_community')),
     provider TEXT NOT NULL,
@@ -312,3 +352,66 @@ CREATE TABLE ad_slots (
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Row Level Security (RLS): protect private tables while allowing read access to published catalog data.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_contacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ingredients_master ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ingredient_aliases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE measures ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipe_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipe_translations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipe_ingredients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE steps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE glossary_terms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE imports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipe_submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE edit_suggestions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ratings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tips ENABLE ROW LEVEL SECURITY;
+ALTER TABLE questions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE saved_recipes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE shopping_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sponsors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ad_slots ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS public_read_ingredients ON ingredients_master;
+CREATE POLICY public_read_ingredients ON ingredients_master FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS public_read_aliases ON ingredient_aliases;
+CREATE POLICY public_read_aliases ON ingredient_aliases FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS public_read_measures ON measures;
+CREATE POLICY public_read_measures ON measures FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS public_read_glossary ON glossary_terms;
+CREATE POLICY public_read_glossary ON glossary_terms FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS public_read_published_recipes ON recipes;
+CREATE POLICY public_read_published_recipes ON recipes FOR SELECT USING (status = 'published' AND NOT is_hidden);
+
+DROP POLICY IF EXISTS public_read_translations ON recipe_translations;
+CREATE POLICY public_read_translations ON recipe_translations FOR SELECT USING (
+    EXISTS (SELECT 1 FROM recipes r WHERE r.id = recipe_id AND r.status = 'published' AND NOT r.is_hidden)
+);
+
+DROP POLICY IF EXISTS public_read_recipe_ingredients ON recipe_ingredients;
+CREATE POLICY public_read_recipe_ingredients ON recipe_ingredients FOR SELECT USING (
+    EXISTS (SELECT 1 FROM recipes r WHERE r.id = recipe_id AND r.status = 'published' AND NOT r.is_hidden)
+);
+
+DROP POLICY IF EXISTS public_read_steps ON steps;
+CREATE POLICY public_read_steps ON steps FOR SELECT USING (
+    EXISTS (SELECT 1 FROM recipes r WHERE r.id = recipe_id AND r.status = 'published' AND NOT r.is_hidden)
+);
+
+DROP POLICY IF EXISTS public_read_ratings ON ratings;
+CREATE POLICY public_read_ratings ON ratings FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS public_read_tips ON tips;
+CREATE POLICY public_read_tips ON tips FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS public_read_questions ON questions;
+CREATE POLICY public_read_questions ON questions FOR SELECT USING (true);

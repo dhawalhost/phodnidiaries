@@ -2,47 +2,57 @@
 
 A phone-first recipe website — Indian home cooking first — with calculated nutrition per person, instant servings scaling, beginner-friendly cook mode, English and Hindi from launch, and AI recipe import.
 
-Built as a **single Go executable (`net/http`)** with the **React + TypeScript + Vite** frontend compiled and embedded via `go:embed`.
+Built as a **Go (`net/http` + `pgx/v5`) server**, **PostgreSQL database (Supabase Mumbai `ap-south-1`)**, and **React + TypeScript + Vite PWA** frontend.
 
 ## Architecture
 
-- **Go server (`cmd/phodni`, `internal/...`)**: Standard-library `net/http` server that serves the embedded React bundle, injects SSR SEO metadata & `schema.org/Recipe` JSON-LD on every `/en/recipe/{slug}` and `/hi/recipe/{slug}` request, exposes the REST API, runs background AI import jobs, and owns all nutrition, scaling, diet, allergen, search, food-safety, and duplicate calculations.
-- **React + Vite frontend (`web/`)**: Phone-first UI with warm kitchen tokens, Mukta + Rozha One fonts (full Devanagari support), PWA manifest + service worker for offline saved recipes, and print-friendly recipe view.
-- **Seed data (`data/`)**: Embedded JSON master ingredient list (45 ingredients), bilingual glossary (10 terms), and 6 complete seed recipes.
-- **Postgres schema (`migrations/001_initial_schema.sql`)**: Ready-to-run MVP schema covering all 16 spec tables with `pg_trgm` / FTS search indexes and DPDP Act 2023 PII separation.
+- **PostgreSQL (`migrations/`)**: Single source of truth for all recipes, translations, ingredients, aliases, measures, glossary terms, submissions, edit suggestions, ratings, reports, and imports. Zero JSON recipe files at runtime.
+  - `migrations/001_initial_schema.sql` — idempotent schema with RLS policies and DPDP Act 2023 PII separation (`user_contacts`).
+  - `migrations/002_seed_data.sql` — idempotent starter seed (45 ingredients, aliases, measures, 10 glossary terms, 6 recipes, 1 sample pending edit).
+- **Go server (`cmd/phodni`, `internal/...`)**: Serves the API, runs async AI import jobs, computes nutrition/scaling/diet/allergen/safety/duplicate checks, and injects SSR SEO metadata & `schema.org/Recipe` JSON-LD on `/en/recipe/{slug}` and `/hi/recipe/{slug}`.
+- **Zero-restart UI updates (`WEB_DIST_DIR`)**:
+  - When `WEB_DIST_DIR` is set, Go serves static files and `index.html` directly from disk (`os.DirFS`) with `Cache-Control: no-cache` for HTML/SW and `immutable` for `/assets/*`. Swap the symlink atomically (`make deploy-ui`) and the new UI is live on the next request — **no Go recompile and no restart**.
+  - When `WEB_DIST_DIR` is unset, Go falls back to the embedded `go:embed web/dist` bundle.
 
-## Prototype features included (all 31)
+## Local development
 
-- **Discovery**: English / Hindi / Hinglish search (`dal`, `daal`, `दाल`) with autocomplete suggestions, "What's in my kitchen?", filter chips + bottom-sheet filters, Home rows (Quick breakfasts, Regional favourites, Trending, New from the community), labelled Ad slots & Sponsored card.
-- **Recipe page**: Servings control with dynamic scaling tips, nutrition summary & expandable full panel (% ICMR-NIN daily needs, hidden if >10% unmatched weight), diet & allergen badges, katori/spoon vs grams switch with tappable unit definitions, substitutes, utensils, prep checklist, WhatsApp/native share & print view.
-- **Cook mode**: Full-screen (no ads, Wake Lock), large text, step-scaled ingredients, one-tap timers with sound + cross-step timer strip, pressure-cooker whistle counter, "It should look like…" cues, "If this happens…" fixes, safety warnings, tappable glossary terms, and "How did it turn out?" rating.
-- **AI recipe import**: Paste text, photo upload, website link (attempts schema.org `Recipe` JSON-LD fetch), and video link (respects Instagram no-scrape rule). Runs asynchronously with progress stages, yellow-highlighted AI guesses, inline editing, live nutrition recalculation, food-safety checks, and duplicate detection.
-  - Uses a **smart local deterministic parser** by default (no API key required).
-  - Automatically upgrades to a live LLM API when `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` is set in the environment.
-- **Community & moderation**: Simulated persona switcher (Guest, Meena — Contributor, Dhawal — Owner & Mod), My submissions tracking, Suggest an edit with side-by-side Before/After diff and 14-day escalation simulation, Report recipe (3 distinct reports auto-hide pending review), and Moderation queue.
-- **Saved & Shopping list**: Offline-ready bookmarks and shopping list grouped by ingredient type with affiliate order preview.
-
-## Run it
-
-Requirements: **Go 1.24+** and **Node.js 20+**.
+Requirements: **Go 1.25+**, **Node.js 20+**, and **PostgreSQL** (Supabase or local Docker).
 
 ```bash
-# Build Vite frontend + single Go binary (bin/phodni)
+# 1. Configure environment (local Docker Postgres or Supabase Mumbai)
+cp .env.example .env
+set -a && source .env && set +a
+
+# 2. Optional: start local Postgres 16 (auto-runs migrations/ on first boot)
+make db-up
+
+# 3. Build frontend + Go binary
 make build
 
-# Run tests (Vitest + Go unit & integration tests)
-make test
+# 4. Run migrations against DATABASE_URL (safe to re-run; idempotent)
+make migrate
 
-# Start the server on http://localhost:8080
+# 5. Start the server
 ./bin/phodni
 ```
 
-Optional environment variables:
+## Zero-restart UI deploy
 
-- `PORT` (default `8080`)
-- `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` (enables live LLM recipe parsing)
-- `DATABASE_URL` (Postgres connection string reserved for MVP adapter)
+```bash
+# Run server pointing at the symlink
+WEB_DIST_DIR=/tmp/phodni-ui/current ./bin/phodni
+
+# Later, deploy a new React/Vite build without rebuilding or restarting Go:
+make deploy-ui
+```
+
+## Testing
+
+```bash
+# Vitest frontend unit tests + Go unit/integration tests (including WEB_DIST_DIR hot-swap test)
+make test
+```
 
 ## Important: nutrition values
 
-The nutrient values in `data/ingredients.json` are **prototype values** compiled from IFCT 2017 and USDA FoodData Central figures. Each entry records its source. Before public launch every value must be verified against the official source tables, and commercial use of IFCT 2017 data must be confirmed with ICMR-NIN.
+The nutrient values seeded in `migrations/002_seed_data.sql` are **prototype values** compiled from IFCT 2017 and USDA FoodData Central figures. Before public launch every value must be verified against the official source tables, and commercial use of IFCT 2017 data must be confirmed with ICMR-NIN.
