@@ -244,6 +244,130 @@ export type BootstrapPayload = {
   llmProvider?: string;
   localCliEnabled?: boolean;
   availableClis?: string[];
+  ads?: PublicAdsConfig;
+  announcement?: T;
+  grievanceEmail?: string;
+  registrationOpen?: boolean;
+  allowByok?: boolean;
+  maintenanceMode?: boolean;
+  dailyImportLimit?: number;
+};
+
+export type AdPlacement = "feed" | "recipe_after_ingredients" | "recipe_before_community";
+export type AdProvider = "none" | "direct" | "adsense" | "gam";
+export type PolicyKind = "privacy" | "terms" | "guidelines";
+
+export type AISettingsConfig = {
+  dailyImportLimit: number;
+  defaultProvider: "auto" | "anthropic" | "gemini" | "deterministic";
+  anthropicModel: string;
+  geminiModel: string;
+  enableLocalCli: boolean;
+  allowByok: boolean;
+  maintenanceMode: boolean;
+};
+
+export type AdsGlobalConfig = {
+  enabled: boolean;
+  adsensePublisherId: string;
+  adsTxtExtra: string;
+  amazonAffiliateTag: string;
+  blockedCategories: string[];
+  maxFeedFrequency: number;
+};
+
+export type SiteConfig = {
+  grievanceEmail: string;
+  supportEmail: string;
+  announcementEn: string;
+  announcementHi: string;
+  registrationOpen: boolean;
+  autoPublishThreshold: number;
+};
+
+export type AdminSettings = {
+  ai: AISettingsConfig;
+  ads: AdsGlobalConfig;
+  site: SiteConfig;
+};
+
+export type AdSlotConfig = {
+  id: string;
+  placement: AdPlacement;
+  provider: AdProvider;
+  unitCode: string;
+  enabled: boolean;
+  updatedAt: string;
+};
+
+export type SponsorItem = {
+  id: string;
+  brandName: string;
+  campaignLabel: string;
+  tagline: T;
+  cta: T;
+  targetUrl: string;
+  placement: AdPlacement;
+  recipeSlug?: string;
+  activeFrom: string;
+  activeUntil?: string;
+  isActive: boolean;
+};
+
+export type PublicAdsConfig = {
+  enabled: boolean;
+  adsensePublisherId?: string;
+  amazonAffiliateTag?: string;
+  slots: AdSlotConfig[];
+  sponsors: SponsorItem[];
+};
+
+export type PolicySection = {
+  heading: string;
+  body: string[];
+};
+
+export type PolicyDocument = {
+  kind: PolicyKind;
+  eyebrow: T;
+  title: T;
+  sectionsEn: PolicySection[];
+  sectionsHi: PolicySection[];
+  version: number;
+  updatedByName: string;
+  updatedAt: string;
+};
+
+export type AdminAuditLog = {
+  id: number;
+  actorId?: string;
+  actorName: string;
+  action: string;
+  target: string;
+  details: string;
+  createdAt: string;
+};
+
+export type AdminOverview = {
+  usersTotal: number;
+  moderatorsCount: number;
+  recipesPublished: number;
+  recipesHidden: number;
+  pendingSubmissions: number;
+  pendingEdits: number;
+  openReports: number;
+  importsLast24h: number;
+  totalImportCostUsd: number;
+  enabledAdSlots: number;
+  activeSponsors: number;
+  recentAudit: AdminAuditLog[];
+};
+
+export type ImportJobSummary = Pick<
+  ImportJob,
+  "id" | "sourceType" | "stage" | "stageMessage" | "modelUsed" | "costUsd" | "note" | "error" | "createdAt" | "completedAt"
+> & {
+  userId?: string;
 };
 
 export type LLMProviderId = "gemini" | "anthropic" | "openai" | "grok" | "custom";

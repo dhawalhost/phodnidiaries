@@ -291,16 +291,124 @@ type RatingEntry struct {
 
 // BootstrapPayload is returned by /api/bootstrap to hydrate the SPA.
 type BootstrapPayload struct {
-	Recipes       []EnrichedRecipe   `json:"recipes"`
-	Ingredients   []Ingredient       `json:"ingredients"`
-	Glossary      []GlossaryTerm     `json:"glossary"`
-	MLPer         map[string]float64 `json:"mlPer"`
-	DailyRef      Nutrients          `json:"dailyRef"`
-	HighProteinG  float64            `json:"highProteinG"`
-	LLMConfigured   bool               `json:"llmConfigured"`
-	LLMProvider     string             `json:"llmProvider,omitempty"`
-	LocalCLIEnabled bool               `json:"localCliEnabled"`
-	AvailableCLIs   []string           `json:"availableClis,omitempty"`
+	Recipes          []EnrichedRecipe   `json:"recipes"`
+	Ingredients      []Ingredient       `json:"ingredients"`
+	Glossary         []GlossaryTerm     `json:"glossary"`
+	MLPer            map[string]float64 `json:"mlPer"`
+	DailyRef         Nutrients          `json:"dailyRef"`
+	HighProteinG     float64            `json:"highProteinG"`
+	LLMConfigured    bool               `json:"llmConfigured"`
+	LLMProvider      string             `json:"llmProvider,omitempty"`
+	LocalCLIEnabled  bool               `json:"localCliEnabled"`
+	AvailableCLIs    []string           `json:"availableClis,omitempty"`
+	Ads              PublicAdsConfig    `json:"ads"`
+	Announcement     T                  `json:"announcement"`
+	GrievanceEmail   string             `json:"grievanceEmail,omitempty"`
+	RegistrationOpen bool               `json:"registrationOpen"`
+	AllowBYOK        bool               `json:"allowByok"`
+	MaintenanceMode  bool               `json:"maintenanceMode"`
+	DailyImportLimit int                `json:"dailyImportLimit"`
+}
+
+// AISettingsConfig holds runtime-editable AI & importer controls.
+type AISettingsConfig struct {
+	DailyImportLimit int    `json:"dailyImportLimit"`
+	DefaultProvider  string `json:"defaultProvider"` // auto | anthropic | gemini | deterministic
+	AnthropicModel   string `json:"anthropicModel"`
+	GeminiModel      string `json:"geminiModel"`
+	EnableLocalCLI   bool   `json:"enableLocalCli"`
+	AllowBYOK        bool   `json:"allowByok"`
+	MaintenanceMode  bool   `json:"maintenanceMode"`
+}
+
+// AdsGlobalConfig holds global advertising and affiliate settings.
+type AdsGlobalConfig struct {
+	Enabled            bool     `json:"enabled"`
+	AdsensePublisherID string   `json:"adsensePublisherId"`
+	AdsTxtExtra        string   `json:"adsTxtExtra"`
+	AmazonAffiliateTag string   `json:"amazonAffiliateTag"`
+	BlockedCategories  []string `json:"blockedCategories"`
+	MaxFeedFrequency   int      `json:"maxFeedFrequency"`
+}
+
+// SiteConfig holds general operational & compliance settings.
+type SiteConfig struct {
+	GrievanceEmail       string `json:"grievanceEmail"`
+	SupportEmail         string `json:"supportEmail"`
+	AnnouncementEN       string `json:"announcementEn"`
+	AnnouncementHI       string `json:"announcementHi"`
+	RegistrationOpen     bool   `json:"registrationOpen"`
+	AutoPublishThreshold int    `json:"autoPublishThreshold"`
+}
+
+// AdminSettings bundles all runtime-editable configuration sections.
+type AdminSettings struct {
+	AI   AISettingsConfig `json:"ai"`
+	Ads  AdsGlobalConfig  `json:"ads"`
+	Site SiteConfig       `json:"site"`
+}
+
+// AdSlot configures a single permitted advertising placement.
+type AdSlot struct {
+	ID        string    `json:"id"`
+	Placement string    `json:"placement"` // feed | recipe_after_ingredients | recipe_before_community
+	Provider  string    `json:"provider"`  // none | direct | adsense | gam
+	UnitCode  string    `json:"unitCode"`
+	Enabled   bool      `json:"enabled"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Sponsor represents a direct brand sponsorship or house placement.
+type Sponsor struct {
+	ID            string     `json:"id"`
+	BrandName     string     `json:"brandName"`
+	CampaignLabel string     `json:"campaignLabel"`
+	Tagline       T          `json:"tagline"`
+	CTA           T          `json:"cta"`
+	TargetURL     string     `json:"targetUrl"`
+	Placement     string     `json:"placement"` // feed | recipe_after_ingredients | recipe_before_community
+	RecipeSlug    string     `json:"recipeSlug,omitempty"`
+	ActiveFrom    time.Time  `json:"activeFrom"`
+	ActiveUntil   *time.Time `json:"activeUntil,omitempty"`
+	IsActive      bool       `json:"isActive"`
+}
+
+// PolicySection is one headed block inside a bilingual policy document.
+type PolicySection struct {
+	Heading string   `json:"heading"`
+	Body    []string `json:"body"`
+}
+
+// PolicyDocument stores a versioned bilingual legal or community policy.
+type PolicyDocument struct {
+	Kind          string          `json:"kind"` // privacy | terms | guidelines
+	Eyebrow       T               `json:"eyebrow"`
+	Title         T               `json:"title"`
+	SectionsEN    []PolicySection `json:"sectionsEn"`
+	SectionsHI    []PolicySection `json:"sectionsHi"`
+	Version       int             `json:"version"`
+	UpdatedByName string          `json:"updatedByName"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+}
+
+// AdminAuditLog records a privileged administrator action.
+type AdminAuditLog struct {
+	ID        int64     `json:"id"`
+	ActorID   string    `json:"actorId,omitempty"`
+	ActorName string    `json:"actorName"`
+	Action    string    `json:"action"`
+	Target    string    `json:"target"`
+	Details   string    `json:"details"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// PublicAdsConfig is the non-sensitive ad & affiliate config exposed via /api/bootstrap.
+type PublicAdsConfig struct {
+	Enabled            bool      `json:"enabled"`
+	AdsensePublisherID string    `json:"adsensePublisherId,omitempty"`
+	AmazonAffiliateTag string    `json:"amazonAffiliateTag,omitempty"`
+	Slots              []AdSlot  `json:"slots"`
+	Sponsors           []Sponsor `json:"sponsors"`
 }
 
 // SuggestionItem is a search autocomplete suggestion.

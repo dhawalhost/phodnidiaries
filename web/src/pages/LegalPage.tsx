@@ -1,12 +1,13 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { href, t } from "../lib/i18n";
-import type { Lang } from "../lib/types";
-
-type LegalKind = "privacy" | "terms" | "guidelines";
+import { fetchPolicy } from "../lib/api";
+import { useApp } from "../lib/AppContext";
+import { href, t, tx } from "../lib/i18n";
+import type { Lang, PolicyDocument, PolicyKind } from "../lib/types";
 
 type Section = { heading: string; body: string[] };
 
-const CONTENT: Record<LegalKind, Record<Lang, { eyebrow: string; title: string; updated: string; sections: Section[] }>> = {
+const CONTENT: Record<PolicyKind, Record<Lang, { eyebrow: string; title: string; updated: string; sections: Section[] }>> = {
   privacy: {
     en: {
       eyebrow: "DPDP Act 2023 Notice",
@@ -213,19 +214,45 @@ const CONTENT: Record<LegalKind, Record<Lang, { eyebrow: string; title: string; 
   },
 };
 
-export function LegalPage({ lang, kind }: { lang: Lang; kind: LegalKind }) {
-  const doc = CONTENT[kind][lang];
+export function LegalPage({ lang, kind }: { lang: Lang; kind: PolicyKind }) {
+  const { grievanceEmail } = useApp();
+  const [liveDoc, setLiveDoc] = useState<PolicyDocument | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLiveDoc(null);
+    fetchPolicy(kind)
+      .then((doc) => {
+        if (!cancelled) setLiveDoc(doc);
+      })
+      .catch(() => {
+        // graceful fallback to built-in policy copy
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind]);
+
+  const fallback = CONTENT[kind][lang];
+  const eyebrow = liveDoc ? tx(lang, liveDoc.eyebrow) : fallback.eyebrow;
+  const title = liveDoc ? tx(lang, liveDoc.title) : fallback.title;
+  const sections = liveDoc
+    ? (lang === "hi" && liveDoc.sectionsHi?.length ? liveDoc.sectionsHi : liveDoc.sectionsEn)
+    : fallback.sections;
+  const updatedText = liveDoc
+    ? `${lang === "hi" ? "संस्करण" : "Version"} ${liveDoc.version} · ${new Date(liveDoc.updatedAt).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+    : fallback.updated;
 
   return (
     <article className="mx-auto max-w-3xl pt-8 pb-16">
       <header className="border-b border-line pb-6">
         <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
-          {doc.eyebrow}
+          {eyebrow}
         </p>
         <h1 className="mt-2 font-display text-4xl leading-[1.08] tracking-tight text-ink sm:text-5xl">
-          {doc.title}
+          {title}
         </h1>
-        <p className="font-mono-num mt-2 text-xs text-ink-soft">{doc.updated}</p>
+        <p className="font-mono-num mt-2 text-xs text-ink-soft">{updatedText}</p>
 
         <nav className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
           {(
@@ -249,7 +276,7 @@ export function LegalPage({ lang, kind }: { lang: Lang; kind: LegalKind }) {
       </header>
 
       <div className="mt-8 space-y-8">
-        {doc.sections.map((sec) => (
+        {sections.map((sec) => (
           <section key={sec.heading}>
             <h2 className="font-display text-2xl text-ink">{sec.heading}</h2>
             <div className="mt-2.5 space-y-3 text-[0.98rem] leading-relaxed text-ink-soft">
@@ -259,6 +286,18 @@ export function LegalPage({ lang, kind }: { lang: Lang; kind: LegalKind }) {
             </div>
           </section>
         ))}
+        {grievanceEmail && (
+          <section className="rounded-2xl border border-line bg-cream-deep/60 p-5 text-sm text-ink">
+            <p className="font-semibold">
+              {lang === "hi" ? "शिकायत अधिकारी / संपर्क" : "Grievance Officer / Contact"}
+            </p>
+            <p className="mt-1 text-ink-soft">
+              <a href={`mailto:${grievanceEmail}`} className="underline hover:text-chilli">
+                {grievanceEmail}
+              </a>
+            </p>
+          </section>
+        )}
       </div>
     </article>
   );

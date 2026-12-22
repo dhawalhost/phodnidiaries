@@ -25,6 +25,27 @@ type Repository interface {
 	PromoteUser(email, level string) (model.User, error)
 	CountUserImportsToday(userID string) int
 
+	// Super Admin Portal: users, recipes, settings, ads/sponsors, policies, imports, audit logs
+	ListUsers() []model.User
+	UpdateUserRole(userID, level string) (model.User, error)
+	RevokeUserSessions(userID string) error
+	AdminUpdateRecipe(slug string, hidden *bool, sponsoredBy *string) (model.EnrichedRecipe, error)
+	AdminDeleteRecipe(slug string) error
+	GetSettings() model.AdminSettings
+	SaveSettings(cfg model.AdminSettings, actorID string) (model.AdminSettings, error)
+	ListAdSlots() []model.AdSlot
+	UpsertAdSlot(slot model.AdSlot) (model.AdSlot, error)
+	ListSponsors() []model.Sponsor
+	CreateSponsor(sp model.Sponsor) (model.Sponsor, error)
+	UpdateSponsor(sp model.Sponsor) (model.Sponsor, error)
+	DeleteSponsor(id string) error
+	ListPolicyDocuments() []model.PolicyDocument
+	GetPolicyDocument(kind string) (model.PolicyDocument, bool)
+	SavePolicyDocument(doc model.PolicyDocument, actorName string) (model.PolicyDocument, error)
+	ListRecentImports(limit int) []model.ImportJob
+	RecordAuditLog(actorID, actorName, action, target, details string)
+	ListAuditLogs(limit int) []model.AdminAuditLog
+
 	ListPublishedRecipes(includeHidden bool) []model.EnrichedRecipe
 	GetRecipe(slug string, includeHidden bool) (model.EnrichedRecipe, bool)
 

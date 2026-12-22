@@ -1,8 +1,9 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "../lib/AppContext";
 import { href, t, tx } from "../lib/i18n";
 import { totalMin } from "../lib/recipe-math";
-import { type DietType, type EnrichedRecipe, type Lang } from "../lib/types";
+import { type AdPlacement, type DietType, type EnrichedRecipe, type Lang } from "../lib/types";
 import { AuthPanel } from "./AuthPanel";
 import { DishArt } from "./DishArt";
 import { Icon } from "./Icon";
@@ -195,29 +196,167 @@ export function SkeletonCard() {
   );
 }
 
-/** Calm magazine-grade ad placeholder. Never rendered in cook mode. */
+declare global {
+  interface Window {
+    adsbygoogle?: Array<Record<string, unknown>> & { requestNonPersonalizedAds?: number };
+    googletag?: {
+      cmd: Array<() => void>;
+      pubads?: () => { setRequestNonPersonalizedAds: (v: number) => void };
+      defineSlot?: (path: string, size: string | number[], id: string) => { addService: (s: unknown) => void } | null;
+      enableServices?: () => void;
+      display?: (id: string) => void;
+    };
+  }
+}
+
+let adsenseScriptLoaded = false;
+
+/** Provider-agnostic calm ad slot (none | direct | adsense | gam). Never rendered in cook mode. */
 export function AdSlot({
   lang,
+  placement = "feed",
   compact = false,
   className = "",
 }: {
   lang: Lang;
+  placement?: AdPlacement;
   compact?: boolean;
   className?: string;
 }) {
-  return (
-    <aside
-      aria-label={t(lang, "ad")}
-      className={`flex flex-col items-center justify-center rounded-2xl border border-line bg-cream-deep/65 px-5 text-center ${
-        compact ? "py-5" : "py-8"
-      } ${className}`}
-    >
-      <span className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
-        {t(lang, "ad")}
-      </span>
-      <p className="mt-1 text-sm text-ink-soft">{t(lang, "adPlaceholder")}</p>
-    </aside>
-  );
+  const { ads, user } = useApp();
+  const pushedRef = useRef(false);
+
+  const slot = ads.slots?.find((s) => s.placement === placement);
+  const active = Boolean(ads.enabled && slot && slot.enabled && slot.provider !== "none");
+  const personalized = Boolean(user?.consentPersonalizedAds);
+  const pubId = ads.adsensePublisherId?.trim() ?? "";
+  const unitCode = slot?.unitCode?.trim() ?? "";
+
+  useEffect(() => {
+    if (!active || slot?.provider !== "adsense" || !pubId || !unitCode) return;
+    const timer = window.setTimeout(() => {
+      window.adsbygoogle = window.adsbygoogle || [];
+      window.adsbygoogle.requestNonPersonalizedAds = personalized ? 0 : 1;
+      if (!adsenseScriptLoaded) {
+        adsenseScriptLoaded = true;
+        const script = document.createElement("script");
+        script.async = true;
+        script.crossOrigin = "anonymous";
+        script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(pubId)}`;
+        document.head.appendChild(script);
+      }
+      if (!pushedRef.current) {
+        pushedRef.current = true;
+        try {
+          window.adsbygoogle.push({});
+        } catch {
+          // ignore adblock or duplicate push errors
+        }
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [active, slot?.provider, pubId, unitCode, personalized]);
+
+  useEffect(() => {
+    if (!active || slot?.provider !== "gam" || !unitCode) return;
+    const timer = window.setTimeout(() => {
+      window.googletag = window.googletag || { cmd: [] };
+      const divId = `gpt-${placement}`;
+      window.googletag.cmd.push(() => {
+        try {
+          window.googletag?.pubads?.().setRequestNonPersonalizedAds(personalized ? 0 : 1);
+          window.googletag?.display?.(divId);
+        } catch {
+          // ignore if GPT script not loaded
+        }
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [active, slot?.provider, unitCode, placement, personalized]);
+
+  if (!active || !slot) {
+    return null;
+  }
+
+  if (slot.provider === "direct") {
+    const sponsor =
+      ads.sponsors?.find((sp) => sp.placement === placement) ??
+      ads.sponsors?.[0];
+    if (!sponsor) return null;
+    const tagline = tx(lang, sponsor.tagline);
+    const cta = tx(lang, sponsor.cta) || (lang === "hi" ? "अधिक जानें" : "Learn more");
+    return (
+      <aside
+        aria-label={`${t(lang, "ad")} — ${sponsor.brandName}`}
+        className={`flex flex-col justify-between rounded-2xl border border-turmeric/40 bg-turmeric-soft px-5 ${
+          compact ? "py-4" : "py-6"
+        } ${className}`}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <span className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+              {t(lang, "ad")} · {t(lang, "sponsoredBy")} {sponsor.brandName}
+            </span>
+            <p className="mt-1 font-display text-xl leading-snug text-ink">
+              {sponsor.campaignLabel || sponsor.brandName}
+            </p>
+            {tagline && <p className="mt-1 text-sm text-ink-soft">{tagline}</p>}
+          </div>
+          <a
+            href={sponsor.targetUrl}
+            target="_blank"
+            rel="sponsored noopener noreferrer"
+            className="press-tactile shrink-0 rounded-full border border-ink bg-paper px-4 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
+          >
+            {cta}
+          </a>
+        </div>
+      </aside>
+    );
+  }
+
+  if (slot.provider === "adsense") {
+    if (!pubId || !unitCode) return null;
+    return (
+      <aside
+        aria-label={t(lang, "ad")}
+        className={`overflow-hidden rounded-2xl border border-line bg-cream-deep/55 px-4 text-center ${
+          compact ? "py-3" : "py-5"
+        } ${className}`}
+      >
+        <span className="mb-2 block text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+          {t(lang, "ad")}
+        </span>
+        <ins
+          className="adsbygoogle block"
+          style={{ display: "block" }}
+          data-ad-client={pubId}
+          data-ad-slot={unitCode}
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        />
+      </aside>
+    );
+  }
+
+  if (slot.provider === "gam") {
+    if (!unitCode) return null;
+    return (
+      <aside
+        aria-label={t(lang, "ad")}
+        className={`overflow-hidden rounded-2xl border border-line bg-cream-deep/55 px-4 text-center ${
+          compact ? "py-3" : "py-5"
+        } ${className}`}
+      >
+        <span className="mb-2 block text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+          {t(lang, "ad")}
+        </span>
+        <div id={`gpt-${placement}`} data-gam-unit={unitCode} className="min-h-[90px]" />
+      </aside>
+    );
+  }
+
+  return null;
 }
 
 export function SponsoredBanner({

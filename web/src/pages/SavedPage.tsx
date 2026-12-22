@@ -10,10 +10,17 @@ import type { Lang } from "../lib/types";
 const GROUP_ORDER = ["veg", "dairy", "pulse", "grain", "protein", "spice", "fat", "nut", "other"];
 
 export function SavedPage({ lang }: { lang: Lang }) {
-  const { recipes } = useApp();
+  const { recipes, ads } = useApp();
   const [saved] = useLocalStore(KEYS.saved, EMPTY_LIST);
   const [shopping, setShopping] = useLocalStore(KEYS.shopping, EMPTY_SHOPPING);
   const [showAffiliateNote, setShowAffiliateNote] = useState(false);
+
+  const amazonUrl = useMemo(() => {
+    const tag = ads.amazonAffiliateTag?.trim();
+    if (!tag || shopping.length === 0) return "";
+    const query = shopping.slice(0, 4).map((i) => i.text).join(" ");
+    return `https://www.amazon.in/s?k=${encodeURIComponent(query)}&tag=${encodeURIComponent(tag)}`;
+  }, [ads.amazonAffiliateTag, shopping]);
 
   const savedRecipes = recipes.filter((r) => saved.includes(r.slug));
 
@@ -119,13 +126,24 @@ export function SavedPage({ lang }: { lang: Lang }) {
                 </div>
 
                 <div className="mt-6 flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowAffiliateNote((v) => !v)}
-                    className="press-tactile h-11 flex-1 rounded-full bg-leaf px-5 text-sm font-semibold text-paper hover:opacity-95"
-                  >
-                    {t(lang, "orderMissing")}
-                  </button>
+                  {amazonUrl ? (
+                    <a
+                      href={amazonUrl}
+                      target="_blank"
+                      rel="sponsored noopener noreferrer"
+                      className="press-tactile inline-flex h-11 flex-1 items-center justify-center rounded-full bg-leaf px-5 text-sm font-semibold text-paper hover:opacity-95"
+                    >
+                      {t(lang, "orderMissing")}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowAffiliateNote((v) => !v)}
+                      className="press-tactile h-11 flex-1 rounded-full bg-leaf px-5 text-sm font-semibold text-paper hover:opacity-95"
+                    >
+                      {t(lang, "orderMissing")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShopping([])}
@@ -134,7 +152,12 @@ export function SavedPage({ lang }: { lang: Lang }) {
                     {t(lang, "clearList")}
                   </button>
                 </div>
-                {showAffiliateNote && (
+                {amazonUrl && (
+                  <p className="mt-2.5 text-[0.72rem] leading-relaxed text-ink-soft">
+                    {t(lang, "affiliateDisclosure")}
+                  </p>
+                )}
+                {showAffiliateNote && !amazonUrl && (
                   <p className="mt-3 rounded-xl border border-turmeric/40 bg-turmeric-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink">
                     {t(lang, "orderAffiliateNote")}
                   </p>

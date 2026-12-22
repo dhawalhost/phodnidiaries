@@ -354,7 +354,7 @@ export function HomePage({ lang }: { lang: Lang }) {
       {/* 5. Calm Magazine Ad + Sponsored Unit */}
       <div className="mt-16 grid items-stretch gap-6 lg:mt-20 lg:grid-cols-12">
         <div className={sponsored ? "min-w-0 lg:col-span-5" : "min-w-0 lg:col-span-12"}>
-          <AdSlot lang={lang} className="h-full" />
+          <AdSlot lang={lang} placement="feed" className="h-full" />
         </div>
         {sponsored && (
           <div className="min-w-0 lg:col-span-7">

@@ -106,6 +106,31 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/connectors/{id}/disconnect", s.handleDisconnectConnector)
 	s.mux.HandleFunc("POST /api/connectors/{id}/test", s.handleTestConnector)
 
+	// Public policies & ads.txt
+	s.mux.HandleFunc("GET /ads.txt", s.handleAdsTxt)
+	s.mux.HandleFunc("GET /api/policies/{kind}", s.handleGetPolicy)
+
+	// Super Admin Portal (all require moderator role)
+	s.mux.HandleFunc("GET /api/admin/overview", s.handleAdminOverview)
+	s.mux.HandleFunc("GET /api/admin/users", s.handleAdminListUsers)
+	s.mux.HandleFunc("PATCH /api/admin/users/{id}/role", s.handleAdminUpdateUserRole)
+	s.mux.HandleFunc("POST /api/admin/users/{id}/revoke-sessions", s.handleAdminRevokeUserSessions)
+	s.mux.HandleFunc("DELETE /api/admin/users/{id}", s.handleAdminDeleteUser)
+	s.mux.HandleFunc("GET /api/admin/recipes", s.handleAdminListRecipes)
+	s.mux.HandleFunc("PATCH /api/admin/recipes/{slug}", s.handleAdminUpdateRecipe)
+	s.mux.HandleFunc("DELETE /api/admin/recipes/{slug}", s.handleAdminDeleteRecipe)
+	s.mux.HandleFunc("GET /api/admin/settings", s.handleAdminGetSettings)
+	s.mux.HandleFunc("PUT /api/admin/settings", s.handleAdminSaveSettings)
+	s.mux.HandleFunc("GET /api/admin/imports", s.handleAdminListImports)
+	s.mux.HandleFunc("GET /api/admin/ads", s.handleAdminGetAds)
+	s.mux.HandleFunc("PUT /api/admin/ads/slots/{id}", s.handleAdminUpsertAdSlot)
+	s.mux.HandleFunc("POST /api/admin/ads/sponsors", s.handleAdminCreateSponsor)
+	s.mux.HandleFunc("PUT /api/admin/ads/sponsors/{id}", s.handleAdminUpdateSponsor)
+	s.mux.HandleFunc("DELETE /api/admin/ads/sponsors/{id}", s.handleAdminDeleteSponsor)
+	s.mux.HandleFunc("GET /api/admin/policies", s.handleAdminListPolicies)
+	s.mux.HandleFunc("PUT /api/admin/policies/{kind}", s.handleAdminSavePolicy)
+	s.mux.HandleFunc("GET /api/admin/audit", s.handleAdminListAudit)
+
 	s.mux.HandleFunc("/", s.handleSPA)
 }
 
@@ -256,17 +281,30 @@ func (s *Server) handleTestConnector(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {
 	ok, provider := s.pipeline.LLMConfigured()
 	cliEnabled, clis := s.pipeline.LocalCLIStatus()
+	cfg := s.store.GetSettings()
+	effectiveCLI := cliEnabled && cfg.AI.EnableLocalCLI
+	limit := cfg.AI.DailyImportLimit
+	if limit <= 0 {
+		limit = s.dailyImportLimit
+	}
 	writeJSON(w, http.StatusOK, model.BootstrapPayload{
-		Recipes:         s.store.ListPublishedRecipes(false),
-		Ingredients:     s.store.Ingredients(),
-		Glossary:        s.store.Glossary(),
-		MLPer:           nutrition.MLPer,
-		DailyRef:        nutrition.DailyRef,
-		HighProteinG:    nutrition.HighProteinG,
-		LLMConfigured:   ok,
-		LLMProvider:     provider,
-		LocalCLIEnabled: cliEnabled,
-		AvailableCLIs:   clis,
+		Recipes:          s.store.ListPublishedRecipes(false),
+		Ingredients:      s.store.Ingredients(),
+		Glossary:         s.store.Glossary(),
+		MLPer:            nutrition.MLPer,
+		DailyRef:         nutrition.DailyRef,
+		HighProteinG:     nutrition.HighProteinG,
+		LLMConfigured:    ok,
+		LLMProvider:      provider,
+		LocalCLIEnabled:  effectiveCLI,
+		AvailableCLIs:    clis,
+		Ads:              s.buildPublicAdsConfig(cfg),
+		Announcement:     model.T{EN: cfg.Site.AnnouncementEN, HI: cfg.Site.AnnouncementHI},
+		GrievanceEmail:   cfg.Site.GrievanceEmail,
+		RegistrationOpen: cfg.Site.RegistrationOpen,
+		AllowBYOK:        cfg.AI.AllowBYOK,
+		MaintenanceMode:  cfg.AI.MaintenanceMode,
+		DailyImportLimit: limit,
 	})
 }
 
@@ -347,8 +385,17 @@ func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !u.IsModerator() && s.store.CountUserImportsToday(u.ID) >= s.dailyImportLimit {
-		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("daily AI import limit reached (%d/day) — try again tomorrow", s.dailyImportLimit))
+	cfg := s.store.GetSettings()
+	if cfg.AI.MaintenanceMode && !u.IsModerator() {
+		writeError(w, http.StatusServiceUnavailable, "AI recipe imports are temporarily paused for maintenance")
+		return
+	}
+	limit := cfg.AI.DailyImportLimit
+	if limit <= 0 {
+		limit = s.dailyImportLimit
+	}
+	if !u.IsModerator() && s.store.CountUserImportsToday(u.ID) >= limit {
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("daily AI import limit reached (%d/day) — try again tomorrow", limit))
 		return
 	}
 	var req importer.Request
@@ -358,9 +405,14 @@ func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
 	}
 	req.UserID = u.ID
 	req.AuthorName = u.DisplayName
+	req.RuntimeAI = &cfg.AI
 	if mode := strings.TrimSpace(r.Header.Get("X-LLM-Mode")); mode != "" {
-		if mode == "cli" && !u.IsModerator() {
-			writeError(w, http.StatusForbidden, "local CLI connectors require moderator access")
+		if mode == "byok" && !cfg.AI.AllowBYOK && !u.IsModerator() {
+			writeError(w, http.StatusForbidden, "custom API keys (BYOK) are currently disabled by an administrator")
+			return
+		}
+		if mode == "cli" && (!u.IsModerator() || !cfg.AI.EnableLocalCLI) {
+			writeError(w, http.StatusForbidden, "local CLI connectors require moderator access and must be enabled")
 			return
 		}
 		req.LLM = &importer.LLMOverride{

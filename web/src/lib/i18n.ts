@@ -397,6 +397,21 @@ const STRINGS = {
   legalTermsLink: { en: "Terms & Safety", hi: "शर्तें और सुरक्षा" },
   legalGuidelinesLink: { en: "Community Guidelines", hi: "कम्युनिटी नियम" },
   policyGroupTitle: { en: "Policies & Trust", hi: "नीतियाँ और भरोसा" },
+  adminNavLabel: { en: "Admin", hi: "एडमिन" },
+  adminTitle: { en: "Super Admin Portal", hi: "सुपर एडमिन पोर्टल" },
+  adminSub: {
+    en: "Manage users, recipes, moderation, AI runtime & connectors, ads, sponsors, policies, and site settings.",
+    hi: "यूज़र्स, रेसिपी, मॉडरेशन, AI, विज्ञापन, स्पॉन्सर, नीतियाँ और साइट सेटिंग्स एक जगह से संभालें।",
+  },
+  adminAccessDenied: {
+    en: "Moderator access is required to view the Super Admin Portal.",
+    hi: "सुपर एडमिन पोर्टल देखने के लिए मॉडरेटर अधिकार आवश्यक हैं।",
+  },
+  adminOpenPortal: { en: "Open Super Admin Portal", hi: "सुपर एडमिन पोर्टल खोलें" },
+  affiliateDisclosure: {
+    en: "Affiliate link — Phodni Diaries may earn a small commission at no extra cost to you.",
+    hi: "एफ़िलिएट लिंक — बिना किसी अतिरिक्त शुल्क के फ़ोड़नी डायरीज़ को छोटा कमीशन मिल सकता है।",
+  },
   pwaInstallTitle: { en: "Install Phodni Diaries", hi: "फ़ोड़नी डायरीज़ ऐप इंस्टॉल करें" },
   pwaInstallSub: {
     en: "Works offline in the kitchen with quick cook mode.",

@@ -8,8 +8,18 @@ import type {
   GlossaryTerm,
   Ingredient,
   Nutrients,
+  PublicAdsConfig,
+  T,
   UserAISettings,
 } from "./types";
+
+const EMPTY_ADS: PublicAdsConfig = {
+  enabled: false,
+  slots: [],
+  sponsors: [],
+};
+
+const EMPTY_ANNOUNCEMENT: T = { en: "", hi: "" };
 
 type AppCtx = {
   loading: boolean;
@@ -27,6 +37,13 @@ type AppCtx = {
   llmProvider?: string;
   localCliEnabled: boolean;
   availableClis: string[];
+  ads: PublicAdsConfig;
+  announcement: T;
+  grievanceEmail: string;
+  registrationOpen: boolean;
+  allowByok: boolean;
+  maintenanceMode: boolean;
+  dailyImportLimit: number;
   aiSettings: UserAISettings;
   setAiSettings: (next: UserAISettings | ((prev: UserAISettings) => UserAISettings)) => void;
   refresh: () => Promise<void>;
@@ -59,6 +76,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [llmProvider, setLlmProvider] = useState<string | undefined>();
   const [localCliEnabled, setLocalCliEnabled] = useState(false);
   const [availableClis, setAvailableClis] = useState<string[]>([]);
+  const [ads, setAds] = useState<PublicAdsConfig>(EMPTY_ADS);
+  const [announcement, setAnnouncement] = useState<T>(EMPTY_ANNOUNCEMENT);
+  const [grievanceEmail, setGrievanceEmail] = useState("");
+  const [registrationOpen, setRegistrationOpen] = useState(true);
+  const [allowByok, setAllowByok] = useState(true);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [dailyImportLimit, setDailyImportLimit] = useState(20);
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [aiSettings, setAiSettings] = useLocalStore<UserAISettings>(KEYS.aiSettings, DEFAULT_AI_SETTINGS);
@@ -78,6 +102,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setLlmProvider(data.llmProvider);
       setLocalCliEnabled(Boolean(data.localCliEnabled));
       setAvailableClis(data.availableClis ?? []);
+      setAds(data.ads ?? EMPTY_ADS);
+      setAnnouncement(data.announcement ?? EMPTY_ANNOUNCEMENT);
+      setGrievanceEmail(data.grievanceEmail ?? "");
+      setRegistrationOpen(data.registrationOpen !== false);
+      setAllowByok(data.allowByok !== false);
+      setMaintenanceMode(Boolean(data.maintenanceMode));
+      setDailyImportLimit(data.dailyImportLimit ?? 20);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load recipes");
@@ -167,6 +198,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     llmProvider,
     localCliEnabled,
     availableClis,
+    ads,
+    announcement,
+    grievanceEmail,
+    registrationOpen,
+    allowByok,
+    maintenanceMode,
+    dailyImportLimit,
     aiSettings,
     setAiSettings,
     refresh,

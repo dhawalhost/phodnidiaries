@@ -81,6 +81,12 @@ type MemoryStore struct {
 	users       map[string]model.User
 	creds       map[string]string // userID -> passwordHash
 	sessions    map[string]memSession
+	settings    model.AdminSettings
+	adSlots     map[string]model.AdSlot
+	sponsors    map[string]model.Sponsor
+	policies    map[string]model.PolicyDocument
+	auditLogs   []model.AdminAuditLog
+	nextAuditID int64
 }
 
 type memSession struct {
@@ -103,6 +109,18 @@ func NewMemory(ingredients []model.Ingredient, glossary []model.GlossaryTerm, re
 		users:       make(map[string]model.User),
 		creds:       make(map[string]string),
 		sessions:    make(map[string]memSession),
+		settings:    DefaultAdminSettings(),
+		adSlots:     make(map[string]model.AdSlot),
+		sponsors:    make(map[string]model.Sponsor),
+		policies:    make(map[string]model.PolicyDocument),
+		auditLogs:   []model.AdminAuditLog{},
+		nextAuditID: 1,
+	}
+	for _, sl := range DefaultAdSlots() {
+		s.adSlots[sl.ID] = sl
+	}
+	for _, pd := range DefaultPolicyDocuments() {
+		s.policies[pd.Kind] = pd
 	}
 	for _, ing := range ingredients {
 		s.ingMap[ing.ID] = ing

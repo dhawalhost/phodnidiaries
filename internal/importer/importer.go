@@ -41,9 +41,10 @@ type Request struct {
 	PhotoDataURL string       `json:"photoDataUrl"`
 	SampleKey    string       `json:"sampleKey"`
 	Lang         string       `json:"lang"`
-	AuthorName   string       `json:"authorName"`
-	UserID       string       `json:"-"`
-	LLM          *LLMOverride `json:"-"`
+	AuthorName   string                  `json:"authorName"`
+	UserID       string                  `json:"-"`
+	LLM          *LLMOverride            `json:"-"`
+	RuntimeAI    *model.AISettingsConfig `json:"-"`
 }
 
 var allowedCLIs = []string{"claude", "codex", "gemini", "cursor-agent", "agy", "grok"}
@@ -250,12 +251,52 @@ func (p *Pipeline) run(id string, req Request) {
 		flags = pFlags
 		modelUsed = "local-cli:" + used
 	default:
-		if ok, provider := p.LLMConfigured(); ok {
-			key := p.geminiKey
-			if provider == "anthropic" {
-				key = p.anthropicKey
+		provider := ""
+		key := ""
+		modelName := ""
+		pref := "auto"
+		if req.RuntimeAI != nil {
+			if p := strings.ToLower(strings.TrimSpace(req.RuntimeAI.DefaultProvider)); p != "" {
+				pref = p
 			}
-			if llmRec, llmFlags, used, cost, err := p.callLLMWithKey(provider, key, "", "", rawText, req); err == nil {
+		}
+		switch pref {
+		case "deterministic":
+			// Admin forced deterministic local parser for default server imports.
+		case "gemini":
+			if p.geminiKey != "" {
+				provider = "gemini"
+				key = p.geminiKey
+				if req.RuntimeAI != nil {
+					modelName = req.RuntimeAI.GeminiModel
+				}
+			}
+		case "anthropic":
+			if p.anthropicKey != "" {
+				provider = "anthropic"
+				key = p.anthropicKey
+				if req.RuntimeAI != nil {
+					modelName = req.RuntimeAI.AnthropicModel
+				}
+			}
+		default: // "auto"
+			if ok, detected := p.LLMConfigured(); ok {
+				provider = detected
+				if detected == "anthropic" {
+					key = p.anthropicKey
+					if req.RuntimeAI != nil {
+						modelName = req.RuntimeAI.AnthropicModel
+					}
+				} else {
+					key = p.geminiKey
+					if req.RuntimeAI != nil {
+						modelName = req.RuntimeAI.GeminiModel
+					}
+				}
+			}
+		}
+		if provider != "" && key != "" {
+			if llmRec, llmFlags, used, cost, err := p.callLLMWithKey(provider, key, modelName, "", rawText, req); err == nil {
 				recipe = llmRec
 				flags = llmFlags
 				modelUsed = used

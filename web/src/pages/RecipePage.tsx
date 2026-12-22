@@ -758,7 +758,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
             </ul>
           </section>
 
-          <AdSlot lang={lang} compact />
+          <AdSlot lang={lang} placement="recipe_after_ingredients" compact />
 
           {/* Editorial Numbered Steps */}
           <section>
@@ -797,7 +797,7 @@ export function RecipePage({ lang }: { lang: Lang }) {
             </ol>
           </section>
 
-          <AdSlot lang={lang} compact />
+          <AdSlot lang={lang} placement="recipe_before_community" compact />
 
           {/* Community Section */}
           <section className="rounded-[var(--radius-card)] border border-line bg-paper p-6">

@@ -422,3 +422,118 @@ func TestDPDPExportAndAccountDeletion(t *testing.T) {
 		t.Fatalf("expected session invalidated after deletion, got %s", meRec.Body.String())
 	}
 }
+
+func TestAdminPortalRBACAndManagement(t *testing.T) {
+	srv, _ := newTestServer(t)
+	modCookie, modUser := registerUser(t, srv, "Admin", "admin@example.com", "strong-pass-123")
+	userCookie, regUser := registerUser(t, srv, "Member", "member@example.com", "strong-pass-123")
+
+	// Non-moderators must receive 403 on all admin routes.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/admin/overview"},
+		{http.MethodGet, "/api/admin/users"},
+		{http.MethodGet, "/api/admin/recipes"},
+		{http.MethodGet, "/api/admin/settings"},
+		{http.MethodGet, "/api/admin/ads"},
+		{http.MethodGet, "/api/admin/policies"},
+		{http.MethodGet, "/api/admin/audit"},
+	} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, userCookie))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("member %s %s expected 403, got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+
+	// Cannot demote the last active moderator.
+	demoteRec := httptest.NewRecorder()
+	srv.ServeHTTP(demoteRec, authedReq(http.MethodPatch, "/api/admin/users/"+modUser.ID+"/role", []byte(`{"contributorLevel":"new"}`), modCookie))
+	if demoteRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 demoting last moderator, got %d (%s)", demoteRec.Code, demoteRec.Body.String())
+	}
+
+	// Moderator can promote another user.
+	promRec := httptest.NewRecorder()
+	srv.ServeHTTP(promRec, authedReq(http.MethodPatch, "/api/admin/users/"+regUser.ID+"/role", []byte(`{"contributorLevel":"trusted"}`), modCookie))
+	if promRec.Code != http.StatusOK || !strings.Contains(promRec.Body.String(), `"contributorLevel":"trusted"`) {
+		t.Fatalf("promote failed: code=%d body=%s", promRec.Code, promRec.Body.String())
+	}
+
+	// Moderator can update recipe hidden & sponsored status.
+	rrec := httptest.NewRecorder()
+	srv.ServeHTTP(rrec, authedReq(http.MethodPatch, "/api/admin/recipes/kanda-poha", []byte(`{"hidden":true,"sponsoredBy":"TestBrand"}`), modCookie))
+	if rrec.Code != http.StatusOK || !strings.Contains(rrec.Body.String(), `"sponsoredBy":"TestBrand"`) {
+		t.Fatalf("admin recipe update failed: code=%d body=%s", rrec.Code, rrec.Body.String())
+	}
+
+	// Moderator can update settings -> immediately reflected in /ads.txt and /api/bootstrap.
+	settingsBody := []byte(`{
+		"ai": {"dailyImportLimit": 35, "defaultProvider": "deterministic", "anthropicModel": "claude-3-5-haiku-latest", "geminiModel": "gemini-2.0-flash", "enableLocalCli": false, "allowByok": true, "maintenanceMode": false},
+		"ads": {"enabled": true, "adsensePublisherId": "ca-pub-1234567890123456", "adsTxtExtra": "", "amazonAffiliateTag": "phodni-21", "blockedCategories": ["gambling"], "maxFeedFrequency": 8},
+		"site": {"grievanceEmail": "privacy@phodni.in", "supportEmail": "help@phodni.in", "announcementEn": "Welcome beta cooks", "announcementHi": "स्वागत है", "registrationOpen": true, "autoPublishThreshold": 3}
+	}`)
+	srec := httptest.NewRecorder()
+	srv.ServeHTTP(srec, authedReq(http.MethodPut, "/api/admin/settings", settingsBody, modCookie))
+	if srec.Code != http.StatusOK {
+		t.Fatalf("save settings failed: code=%d body=%s", srec.Code, srec.Body.String())
+	}
+
+	adsTxtRec := httptest.NewRecorder()
+	srv.ServeHTTP(adsTxtRec, httptest.NewRequest(http.MethodGet, "/ads.txt", nil))
+	if adsTxtRec.Code != http.StatusOK || !strings.Contains(adsTxtRec.Body.String(), "google.com, pub-1234567890123456, DIRECT") {
+		t.Fatalf("/ads.txt unexpected: code=%d body=%s", adsTxtRec.Code, adsTxtRec.Body.String())
+	}
+
+	bootRec := httptest.NewRecorder()
+	srv.ServeHTTP(bootRec, httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil))
+	if !strings.Contains(bootRec.Body.String(), `"amazonAffiliateTag":"phodni-21"`) || !strings.Contains(bootRec.Body.String(), "Welcome beta cooks") {
+		t.Fatalf("bootstrap missing updated settings: %s", bootRec.Body.String())
+	}
+
+	// Create -> update -> delete sponsor.
+	spBody := []byte(`{"brandName":"DesiGhee Co","campaignLabel":"Pure A2 Ghee","tagline":{"en":"Wood-churned","hi":"शुद्ध घी"},"cta":{"en":"Explore","hi":"देखें"},"targetUrl":"https://example.com/ghee","placement":"feed","isActive":true}`)
+	spRec := httptest.NewRecorder()
+	srv.ServeHTTP(spRec, authedReq(http.MethodPost, "/api/admin/ads/sponsors", spBody, modCookie))
+	if spRec.Code != http.StatusCreated {
+		t.Fatalf("create sponsor failed: code=%d body=%s", spRec.Code, spRec.Body.String())
+	}
+	var spResp struct {
+		Sponsor struct {
+			ID string `json:"id"`
+		} `json:"sponsor"`
+	}
+	_ = json.Unmarshal(spRec.Body.Bytes(), &spResp)
+	if spResp.Sponsor.ID == "" {
+		t.Fatalf("missing sponsor id in response: %s", spRec.Body.String())
+	}
+	updSpRec := httptest.NewRecorder()
+	srv.ServeHTTP(updSpRec, authedReq(http.MethodPut, "/api/admin/ads/sponsors/"+spResp.Sponsor.ID, []byte(`{"brandName":"DesiGhee Co","campaignLabel":"Festive Ghee","targetUrl":"https://example.com/ghee","placement":"feed","isActive":false}`), modCookie))
+	if updSpRec.Code != http.StatusOK {
+		t.Fatalf("update sponsor failed: code=%d body=%s", updSpRec.Code, updSpRec.Body.String())
+	}
+	delSpRec := httptest.NewRecorder()
+	srv.ServeHTTP(delSpRec, authedReq(http.MethodDelete, "/api/admin/ads/sponsors/"+spResp.Sponsor.ID, nil, modCookie))
+	if delSpRec.Code != http.StatusOK {
+		t.Fatalf("delete sponsor failed: code=%d body=%s", delSpRec.Code, delSpRec.Body.String())
+	}
+
+	// Update policy -> readable publicly.
+	polBody := []byte(`{"eyebrow":{"en":"DPDP Notice","hi":"DPDP सूचना"},"title":{"en":"Updated Privacy Policy","hi":"अपडेटेड गोपनीयता नीति"},"sectionsEn":[{"heading":"1. Intro","body":["Updated body text."]}],"sectionsHi":[{"heading":"1. परिचय","body":["अपडेटेड हिंदी।"]}]}`)
+	polRec := httptest.NewRecorder()
+	srv.ServeHTTP(polRec, authedReq(http.MethodPut, "/api/admin/policies/privacy", polBody, modCookie))
+	if polRec.Code != http.StatusOK || !strings.Contains(polRec.Body.String(), `"version":2`) {
+		t.Fatalf("save policy failed: code=%d body=%s", polRec.Code, polRec.Body.String())
+	}
+	pubPolRec := httptest.NewRecorder()
+	srv.ServeHTTP(pubPolRec, httptest.NewRequest(http.MethodGet, "/api/policies/privacy", nil))
+	if pubPolRec.Code != http.StatusOK || !strings.Contains(pubPolRec.Body.String(), "Updated Privacy Policy") {
+		t.Fatalf("public policy GET failed: code=%d body=%s", pubPolRec.Code, pubPolRec.Body.String())
+	}
+
+	// Audit log contains recorded actions.
+	audRec := httptest.NewRecorder()
+	srv.ServeHTTP(audRec, authedReq(http.MethodGet, "/api/admin/audit", nil, modCookie))
+	if audRec.Code != http.StatusOK || !strings.Contains(audRec.Body.String(), "policy.updated") {
+		t.Fatalf("audit log missing expected entries: code=%d body=%s", audRec.Code, audRec.Body.String())
+	}
+}

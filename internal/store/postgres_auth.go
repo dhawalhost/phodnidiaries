@@ -270,9 +270,9 @@ func (s *PostgresStore) DeleteUserAccount(userID string, keepRecipes bool) error
 	}
 
 	if keepRecipes {
-		_, _ = tx.Exec(ctx, `UPDATE recipes SET author_display_name = 'Former member' WHERE author_id = $1::uuid OR author_display_name = $2`, userID, displayName)
+		_, _ = tx.Exec(ctx, `UPDATE recipes SET author_display_name = 'Former member' WHERE owner_id = $1::uuid OR author_display_name = $2`, userID, displayName)
 	} else {
-		_, _ = tx.Exec(ctx, `UPDATE recipes SET is_hidden = TRUE, author_display_name = 'Former member' WHERE author_id = $1::uuid OR author_display_name = $2`, userID, displayName)
+		_, _ = tx.Exec(ctx, `UPDATE recipes SET is_hidden = TRUE, author_display_name = 'Former member' WHERE owner_id = $1::uuid OR author_display_name = $2`, userID, displayName)
 	}
 
 	_, err = tx.Exec(ctx, `

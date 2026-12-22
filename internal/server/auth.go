@@ -129,6 +129,10 @@ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID str
 }
 
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+	if !s.store.GetSettings().Site.RegistrationOpen {
+		writeError(w, http.StatusForbidden, "new account registration is currently paused")
+		return
+	}
 	if !s.authLimiter.allow("reg:" + clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, "too many signup attempts — please try again shortly")
 		return

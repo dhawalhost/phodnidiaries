@@ -6,9 +6,11 @@ import { PwaBar } from "./components/PwaBar";
 import { AuthModal } from "./components/RecipeBits";
 import { TopBar } from "./components/TopBar";
 import { AppProvider } from "./lib/AppContext";
-import { href, isLang, t } from "./lib/i18n";
+import { useApp } from "./lib/AppContext";
+import { href, isLang, t, tx } from "./lib/i18n";
 import type { Lang } from "./lib/types";
 import { AddPage } from "./pages/AddPage";
+import { AdminPage } from "./pages/AdminPage";
 import { CookPage } from "./pages/CookPage";
 import { HomePage } from "./pages/HomePage";
 import { LegalPage } from "./pages/LegalPage";
@@ -60,6 +62,17 @@ function EditorialFooter({ lang }: { lang: Lang }) {
   );
 }
 
+function AnnouncementBanner({ lang }: { lang: Lang }) {
+  const { announcement } = useApp();
+  const msg = tx(lang, announcement).trim();
+  if (!msg) return null;
+  return (
+    <div className="border-b border-turmeric/40 bg-turmeric-soft px-4 py-2 text-center text-xs font-semibold text-ink">
+      {msg}
+    </div>
+  );
+}
+
 function Shell({ children, fullScreen = false }: { children: (lang: Lang) => React.ReactNode; fullScreen?: boolean }) {
   const { lang: rawLang } = useParams();
   const lang: Lang = isLang(rawLang) ? rawLang : "en";
@@ -80,6 +93,7 @@ function Shell({ children, fullScreen = false }: { children: (lang: Lang) => Rea
   return (
     <div className="flex min-h-dvh flex-col bg-cream">
       <TopBar lang={lang} />
+      <AnnouncementBanner lang={lang} />
       <PwaBar lang={lang} />
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pb-8">
         {children(lang)}
@@ -102,6 +116,7 @@ export function App() {
           <Route path="/:lang/add" element={<Shell>{(lang) => <AddPage lang={lang} />}</Shell>} />
           <Route path="/:lang/saved" element={<Shell>{(lang) => <SavedPage lang={lang} />}</Shell>} />
           <Route path="/:lang/profile" element={<Shell>{(lang) => <ProfilePage lang={lang} />}</Shell>} />
+          <Route path="/:lang/admin" element={<Shell>{(lang) => <AdminPage lang={lang} />}</Shell>} />
           <Route path="/:lang/privacy" element={<Shell>{(lang) => <LegalPage lang={lang} kind="privacy" />}</Shell>} />
           <Route path="/:lang/terms" element={<Shell>{(lang) => <LegalPage lang={lang} kind="terms" />}</Shell>} />
           <Route path="/:lang/guidelines" element={<Shell>{(lang) => <LegalPage lang={lang} kind="guidelines" />}</Shell>} />

@@ -1,19 +1,29 @@
 import type {
+  AdminAuditLog,
+  AdminOverview,
+  AdminSettings,
+  AdSlotConfig,
+  AdsGlobalConfig,
   AuthUser,
   BootstrapPayload,
   ConnectorInfo,
   ConnectorLoginSession,
+  ContributorLevel,
   EditSnapshot,
   EditSuggestion,
   EnrichedRecipe,
   ImportFlag,
   ImportJob,
+  ImportJobSummary,
   Lang,
+  PolicyDocument,
+  PolicyKind,
   RatingEntry,
   Recipe,
   ReportItem,
   SafetyWarning,
   DuplicateMatch,
+  SponsorItem,
   Submission,
   SuggestionItem,
   UserAISettings,
@@ -320,4 +330,143 @@ export async function resolveReport(id: string, action: "dismiss" | "hide") {
     method: "POST",
     body: JSON.stringify({ action }),
   });
+}
+
+// Public policy fetch
+export async function fetchPolicy(kind: PolicyKind): Promise<PolicyDocument> {
+  return jsonFetch<PolicyDocument>(`/api/policies/${encodeURIComponent(kind)}`);
+}
+
+// Super Admin Portal APIs (moderator only)
+export async function fetchAdminOverview(): Promise<AdminOverview> {
+  return jsonFetch<AdminOverview>("/api/admin/overview");
+}
+
+export async function fetchAdminUsers(): Promise<AuthUser[]> {
+  const data = await jsonFetch<{ users: AuthUser[] }>("/api/admin/users");
+  return Array.isArray(data.users) ? data.users : [];
+}
+
+export async function updateAdminUserRole(userId: string, contributorLevel: ContributorLevel): Promise<AuthUser> {
+  const data = await jsonFetch<{ user: AuthUser }>(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ contributorLevel }),
+  });
+  return data.user;
+}
+
+export async function revokeAdminUserSessions(userId: string): Promise<void> {
+  await jsonFetch<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(userId)}/revoke-sessions`, {
+    method: "POST",
+  });
+}
+
+export async function deleteAdminUser(userId: string, keepRecipes: boolean): Promise<void> {
+  await jsonFetch<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    body: JSON.stringify({ keepRecipes }),
+  });
+}
+
+export async function fetchAdminRecipes(): Promise<EnrichedRecipe[]> {
+  const data = await jsonFetch<{ recipes: EnrichedRecipe[] }>("/api/admin/recipes");
+  return Array.isArray(data.recipes) ? data.recipes : [];
+}
+
+export async function updateAdminRecipe(
+  slug: string,
+  payload: { hidden?: boolean; sponsoredBy?: string },
+): Promise<EnrichedRecipe> {
+  const data = await jsonFetch<{ recipe: EnrichedRecipe }>(`/api/admin/recipes/${encodeURIComponent(slug)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return data.recipe;
+}
+
+export async function deleteAdminRecipe(slug: string): Promise<void> {
+  await jsonFetch<{ ok: boolean }>(`/api/admin/recipes/${encodeURIComponent(slug)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function fetchAdminSettings(): Promise<AdminSettings> {
+  return jsonFetch<AdminSettings>("/api/admin/settings");
+}
+
+export async function saveAdminSettings(cfg: AdminSettings): Promise<AdminSettings> {
+  return jsonFetch<AdminSettings>("/api/admin/settings", {
+    method: "PUT",
+    body: JSON.stringify(cfg),
+  });
+}
+
+export async function fetchAdminImports(): Promise<ImportJobSummary[]> {
+  const data = await jsonFetch<{ imports: ImportJobSummary[] }>("/api/admin/imports");
+  return Array.isArray(data.imports) ? data.imports : [];
+}
+
+export async function fetchAdminAds(): Promise<{
+  config: AdsGlobalConfig;
+  slots: AdSlotConfig[];
+  sponsors: SponsorItem[];
+}> {
+  const data = await jsonFetch<{
+    config: AdsGlobalConfig;
+    slots: AdSlotConfig[];
+    sponsors: SponsorItem[];
+  }>("/api/admin/ads");
+  return {
+    config: data.config,
+    slots: Array.isArray(data.slots) ? data.slots : [],
+    sponsors: Array.isArray(data.sponsors) ? data.sponsors : [],
+  };
+}
+
+export async function saveAdminAdSlot(slot: AdSlotConfig): Promise<AdSlotConfig> {
+  const data = await jsonFetch<{ slot: AdSlotConfig }>(`/api/admin/ads/slots/${encodeURIComponent(slot.id)}`, {
+    method: "PUT",
+    body: JSON.stringify(slot),
+  });
+  return data.slot;
+}
+
+export async function createAdminSponsor(sp: Omit<SponsorItem, "id" | "activeFrom">): Promise<SponsorItem> {
+  const data = await jsonFetch<{ sponsor: SponsorItem }>("/api/admin/ads/sponsors", {
+    method: "POST",
+    body: JSON.stringify(sp),
+  });
+  return data.sponsor;
+}
+
+export async function updateAdminSponsor(sp: SponsorItem): Promise<SponsorItem> {
+  const data = await jsonFetch<{ sponsor: SponsorItem }>(`/api/admin/ads/sponsors/${encodeURIComponent(sp.id)}`, {
+    method: "PUT",
+    body: JSON.stringify(sp),
+  });
+  return data.sponsor;
+}
+
+export async function deleteAdminSponsor(id: string): Promise<void> {
+  await jsonFetch<{ ok: boolean }>(`/api/admin/ads/sponsors/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function fetchAdminPolicies(): Promise<PolicyDocument[]> {
+  const data = await jsonFetch<{ policies: PolicyDocument[] }>("/api/admin/policies");
+  return Array.isArray(data.policies) ? data.policies : [];
+}
+
+export async function saveAdminPolicy(doc: PolicyDocument): Promise<PolicyDocument> {
+  const data = await jsonFetch<{ policy: PolicyDocument }>(`/api/admin/policies/${encodeURIComponent(doc.kind)}`, {
+    method: "PUT",
+    body: JSON.stringify(doc),
+  });
+  return data.policy;
+}
+
+export async function fetchAdminAudit(): Promise<AdminAuditLog[]> {
+  const data = await jsonFetch<{ logs: AdminAuditLog[] }>("/api/admin/audit");
+  return Array.isArray(data.logs) ? data.logs : [];
 }

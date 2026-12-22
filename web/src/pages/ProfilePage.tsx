@@ -471,6 +471,25 @@ export function ProfilePage({ lang }: { lang: Lang }) {
 
       <div className="mt-8 lg:grid lg:grid-cols-12 lg:gap-12">
         <aside className="reveal reveal-delay-1 min-w-0 space-y-5 lg:col-span-5">
+          {isModerator && (
+            <div className="rounded-[var(--radius-card)] border border-ink/20 bg-ink p-5 text-paper">
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-turmeric">
+                Moderator Control Desk
+              </p>
+              <h2 className="mt-1 font-display text-2xl">{t(lang, "adminTitle")}</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-paper/80">
+                {t(lang, "adminSub")}
+              </p>
+              <Link
+                to={href(lang, "/admin")}
+                className="press-tactile mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-paper px-5 text-xs font-semibold text-ink hover:bg-turmeric-soft"
+              >
+                {t(lang, "adminOpenPortal")}
+                <Icon name="chevron-right" size={14} />
+              </Link>
+            </div>
+          )}
+
           {languageCard}
 
           {/* AI Import Engine */}
