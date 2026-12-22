@@ -27,6 +27,7 @@ var (
 var (
 	urlRe        = regexp.MustCompile(`https://[^\s"'<>)\]]+`)
 	deviceCodeRe = regexp.MustCompile(`\b[A-Z0-9]{4}-[A-Z0-9]{4}\b`)
+	ansiRe       = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 )
 
 // ConnectorInfo describes an official local subscription CLI connector.
@@ -340,6 +341,14 @@ func ExtractLoginDetails(output string) (authURL, deviceCode string) {
 	return authURL, deviceCode
 }
 
+// HasActiveLogin reports whether a background OAuth login process is currently running for id.
+func (m *Manager) HasActiveLogin(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.activeLogins[id]
+	return ok
+}
+
 // StartLogin launches the official CLI OAuth sign-in flow headlessly and returns the sign-in URL if printed.
 func (m *Manager) StartLogin(id string) (LoginSession, error) {
 	if !m.enabled {
@@ -406,7 +415,9 @@ func (m *Manager) StartLogin(id string) (LoginSession, error) {
 	m.mu.Unlock()
 
 	chunksCh := make(chan string, 64)
+	readDone := make(chan struct{})
 	go func() {
+		defer close(readDone)
 		defer close(chunksCh)
 		buf := make([]byte, 2048)
 		for {
@@ -426,6 +437,8 @@ func (m *Manager) StartLogin(id string) (LoginSession, error) {
 	}()
 
 	go func() {
+		// Wait for reader to hit EOF before cmd.Wait() so trailing output is never truncated.
+		<-readDone
 		waitErr := cmd.Wait()
 		proc.done <- waitErr
 		close(proc.done)
@@ -483,31 +496,31 @@ loop:
 
 // SubmitCode writes a user-pasted authentication code straight to the running official CLI stdin pipe and waits for completion.
 // The code is never logged or persisted.
-func (m *Manager) SubmitCode(ctx context.Context, id, code string) (ConnectorInfo, string, error) {
+func (m *Manager) SubmitCode(ctx context.Context, id, code string) (ConnectorInfo, string, bool, error) {
 	if !m.enabled {
-		return ConnectorInfo{}, "", ErrDisabled
+		return ConnectorInfo{}, "", false, ErrDisabled
 	}
 	if _, ok := findSpec(id); !ok {
-		return ConnectorInfo{}, "", ErrUnknown
+		return ConnectorInfo{}, "", false, ErrUnknown
 	}
 	trimmed := strings.TrimSpace(code)
 	if trimmed == "" {
-		return ConnectorInfo{}, "", errors.New("authentication code is required")
+		return ConnectorInfo{}, "", false, errors.New("authentication code is required")
 	}
 
 	m.mu.Lock()
 	proc, ok := m.activeLogins[id]
 	m.mu.Unlock()
 	if !ok || proc == nil {
-		return ConnectorInfo{}, "", ErrNoActiveLogin
+		return ConnectorInfo{}, "", false, ErrNoActiveLogin
 	}
 
 	if _, err := io.WriteString(proc.stdin, trimmed+"\n"); err != nil {
-		return ConnectorInfo{}, "", fmt.Errorf("could not send code to %s (session may have expired): %w", id, err)
+		return ConnectorInfo{}, "", m.HasActiveLogin(id), fmt.Errorf("could not send code to %s (session may have expired): %w", id, err)
 	}
-	_ = proc.stdin.Close()
+	// Do NOT close proc.stdin prematurely; let the CLI exit naturally or close on timeout/cancel.
 
-	waitTimer := time.NewTimer(10 * time.Second)
+	waitTimer := time.NewTimer(15 * time.Second)
 	defer waitTimer.Stop()
 	select {
 	case <-proc.done:
@@ -517,15 +530,17 @@ func (m *Manager) SubmitCode(ctx context.Context, id, code string) (ConnectorInf
 
 	info, err := m.Test(ctx, id)
 	if err != nil {
-		return ConnectorInfo{}, "", err
+		return ConnectorInfo{}, "", m.HasActiveLogin(id), err
 	}
 
+	sessionActive := m.HasActiveLogin(id)
 	msg := ""
 	if !info.Authenticated {
-		out := proc.getOutput()
+		out := ansiRe.ReplaceAllString(proc.getOutput(), "")
 		for _, line := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
 			t := strings.TrimSpace(line)
-			if strings.Contains(strings.ToLower(t), "login failed") || strings.Contains(strings.ToLower(t), "invalid") || strings.Contains(strings.ToLower(t), "expired") {
+			lower := strings.ToLower(t)
+			if strings.Contains(lower, "login failed") || strings.Contains(lower, "error") || strings.Contains(lower, "invalid") || strings.Contains(lower, "expired") || strings.Contains(lower, "failed") {
 				msg = t
 			}
 		}
@@ -533,7 +548,7 @@ func (m *Manager) SubmitCode(ctx context.Context, id, code string) (ConnectorInf
 			msg = "Code was not accepted — click Connect to get a fresh sign-in link."
 		}
 	}
-	return info, msg, nil
+	return info, msg, sessionActive, nil
 }
 
 // Disconnect cancels any pending login and runs the official CLI logout command.

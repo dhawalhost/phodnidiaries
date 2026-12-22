@@ -72,18 +72,21 @@ func TestManagerDisabledAndUnknown(t *testing.T) {
 
 func TestSubmitCodeErrors(t *testing.T) {
 	disabled := connectors.New(false)
-	if _, _, err := disabled.SubmitCode(context.Background(), "claude", "abc"); !errors.Is(err, connectors.ErrDisabled) {
+	if _, _, _, err := disabled.SubmitCode(context.Background(), "claude", "abc"); !errors.Is(err, connectors.ErrDisabled) {
 		t.Fatalf("expected ErrDisabled, got %v", err)
 	}
 
 	enabled := connectors.New(true)
-	if _, _, err := enabled.SubmitCode(context.Background(), "does-not-exist", "abc"); !errors.Is(err, connectors.ErrUnknown) {
+	if enabled.HasActiveLogin("claude") {
+		t.Fatal("expected no active login initially")
+	}
+	if _, _, _, err := enabled.SubmitCode(context.Background(), "does-not-exist", "abc"); !errors.Is(err, connectors.ErrUnknown) {
 		t.Fatalf("expected ErrUnknown, got %v", err)
 	}
-	if _, _, err := enabled.SubmitCode(context.Background(), "claude", "   "); err == nil {
+	if _, _, _, err := enabled.SubmitCode(context.Background(), "claude", "   "); err == nil {
 		t.Fatal("expected error for empty code")
 	}
-	if _, _, err := enabled.SubmitCode(context.Background(), "claude", "abc#state"); !errors.Is(err, connectors.ErrNoActiveLogin) {
-		t.Fatalf("expected ErrNoActiveLogin, got %v", err)
+	if _, _, active, err := enabled.SubmitCode(context.Background(), "claude", "abc#state"); !errors.Is(err, connectors.ErrNoActiveLogin) || active {
+		t.Fatalf("expected ErrNoActiveLogin and active=false, got err=%v active=%v", err, active)
 	}
 }

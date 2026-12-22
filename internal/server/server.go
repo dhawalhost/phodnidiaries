@@ -153,7 +153,7 @@ func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "authentication code is required")
 		return
 	}
-	info, msg, err := s.connectors.SubmitCode(r.Context(), id, req.Code)
+	info, msg, sessionActive, err := s.connectors.SubmitCode(r.Context(), id, req.Code)
 	if err != nil {
 		if errors.Is(err, connectors.ErrDisabled) {
 			writeError(w, http.StatusForbidden, err.Error())
@@ -171,9 +171,10 @@ func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":        info.Authenticated,
-		"connector": info,
-		"message":   msg,
+		"ok":            info.Authenticated,
+		"connector":     info,
+		"message":       msg,
+		"sessionActive": sessionActive,
 	})
 }
 
@@ -206,7 +207,10 @@ func (s *Server) handleTestConnector(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"connector": info})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"connector":    info,
+		"pendingLogin": s.connectors.HasActiveLogin(id),
+	})
 }
 
 func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {

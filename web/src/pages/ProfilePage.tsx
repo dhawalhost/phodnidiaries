@@ -46,6 +46,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   const [loginSession, setLoginSession] = useState<ConnectorLoginSession | null>(null);
   const [authCode, setAuthCode] = useState("");
   const [submittingCode, setSubmittingCode] = useState(false);
+  const [connectorNotice, setConnectorNotice] = useState<Record<string, { kind: "error" | "ok"; text: string }>>({});
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [bridgeClis, setBridgeClis] = useState<string[]>([]);
   const [bridgeStatus, setBridgeStatus] = useState<"idle" | "checking" | "ok" | "error">("idle");
@@ -68,34 +69,51 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     }
   }, [aiSettings.mode, loadConnectors]);
 
-  // Poll connector auth status while a browser sign-in session is active.
+  // Fast 1-CLI poll while a browser sign-in session is active (~200ms vs ~4s for all 6).
   useEffect(() => {
-    if (!loginSession?.started) return;
+    if (!loginSession?.started || submittingCode) return;
+    const cid = loginSession.connectorId;
     const timer = setInterval(() => {
-      void loadConnectors().then((list) => {
-        const match = list.find((c) => c.id === loginSession.connectorId);
-        if (match?.authenticated) {
-          setLoginSession(null);
-          setAiSettings((prev) => ({ ...prev, cli: match.id, mode: "cli" }));
-          setToast(`${match.name} connected and set as active import engine.`);
-        }
-      });
+      void testConnector(cid)
+        .then((res) => {
+          setConnectors((prev) => prev.map((x) => (x.id === cid ? res.connector : x)));
+          if (res.connector.authenticated) {
+            setLoginSession(null);
+            setAuthCode("");
+            setAiSettings((prev) => ({ ...prev, cli: cid, mode: "cli" }));
+            setConnectorNotice((prev) => ({
+              ...prev,
+              [cid]: { kind: "ok", text: `${res.connector.name} connected and set as active import engine.` },
+            }));
+          } else if (res.pendingLogin === false) {
+            setLoginSession(null);
+          }
+        })
+        .catch(() => undefined);
     }, 2500);
     return () => clearInterval(timer);
-  }, [loginSession, loadConnectors, setAiSettings]);
+  }, [loginSession, submittingCode, setAiSettings]);
 
   async function handleConnect(c: ConnectorInfo) {
     setConnectorBusy(c.id);
     setLoginSession(null);
     setAuthCode("");
+    setConnectorNotice((prev) => {
+      const next = { ...prev };
+      delete next[c.id];
+      return next;
+    });
     try {
       const session = await connectConnector(c.id);
       setLoginSession(session);
       if (!session.started) {
-        setToast(session.message);
+        setConnectorNotice((prev) => ({ ...prev, [c.id]: { kind: "ok", text: session.message } }));
       }
     } catch (e) {
-      setToast(e instanceof Error ? e.message : "Could not start sign-in");
+      setConnectorNotice((prev) => ({
+        ...prev,
+        [c.id]: { kind: "error", text: e instanceof Error ? e.message : "Could not start sign-in" },
+      }));
     } finally {
       setConnectorBusy(null);
     }
@@ -106,6 +124,11 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     const code = authCode.trim();
     if (!code) return;
     setSubmittingCode(true);
+    setConnectorNotice((prev) => {
+      const next = { ...prev };
+      delete next[c.id];
+      return next;
+    });
     try {
       const res = await submitConnectorCode(c.id, code);
       setConnectors((prev) => prev.map((x) => (x.id === c.id ? res.connector : x)));
@@ -113,12 +136,23 @@ export function ProfilePage({ lang }: { lang: Lang }) {
         setLoginSession(null);
         setAuthCode("");
         setAiSettings((prev) => ({ ...prev, mode: "cli", cli: c.id }));
-        setToast(`${c.name} connected and set as active import engine.`);
+        setConnectorNotice((prev) => ({
+          ...prev,
+          [c.id]: { kind: "ok", text: `${c.name} connected and set as active import engine.` },
+        }));
       } else {
-        setToast(res.message || "Code was not accepted — click Connect to get a fresh link.");
+        const msg = res.message || "Code was not accepted — click Connect to get a fresh sign-in link.";
+        setConnectorNotice((prev) => ({ ...prev, [c.id]: { kind: "error", text: msg } }));
+        if (!res.sessionActive) {
+          setLoginSession(null);
+          setAuthCode("");
+        }
       }
     } catch (err) {
-      setToast(err instanceof Error ? err.message : "Could not verify code");
+      const msg = err instanceof Error ? err.message : "Could not verify code";
+      setConnectorNotice((prev) => ({ ...prev, [c.id]: { kind: "error", text: msg } }));
+      setLoginSession(null);
+      setAuthCode("");
     } finally {
       setSubmittingCode(false);
     }
@@ -550,12 +584,24 @@ export function ProfilePage({ lang }: { lang: Lang }) {
                                       disabled={submittingCode || !authCode.trim()}
                                       className="press-tactile h-9 shrink-0 rounded-full bg-chilli px-4 text-xs font-semibold text-paper hover:bg-chilli-dark disabled:opacity-50"
                                     >
-                                      {t(lang, "connectorSubmitCode")}
+                                      {submittingCode ? "Verifying..." : t(lang, "connectorSubmitCode")}
                                     </button>
                                   </div>
                                 </form>
                               )}
                             </div>
+                          )}
+
+                          {connectorNotice[c.id] && (
+                            <p
+                              className={`mt-3 rounded-lg border px-3 py-2 text-xs leading-relaxed ${
+                                connectorNotice[c.id].kind === "error"
+                                  ? "border-chilli/40 bg-chilli-soft text-chilli"
+                                  : "border-leaf/30 bg-leaf-soft text-leaf"
+                              }`}
+                            >
+                              {connectorNotice[c.id].text}
+                            </p>
                           )}
                         </div>
                       );

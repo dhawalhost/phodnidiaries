@@ -92,8 +92,8 @@ export async function connectConnector(id: string): Promise<ConnectorLoginSessio
 export async function submitConnectorCode(
   id: string,
   code: string,
-): Promise<{ ok: boolean; connector: ConnectorInfo; message?: string }> {
-  return jsonFetch<{ ok: boolean; connector: ConnectorInfo; message?: string }>(
+): Promise<{ ok: boolean; connector: ConnectorInfo; message?: string; sessionActive?: boolean }> {
+  return jsonFetch<{ ok: boolean; connector: ConnectorInfo; message?: string; sessionActive?: boolean }>(
     `/api/connectors/${encodeURIComponent(id)}/code`,
     {
       method: "POST",
@@ -108,8 +108,8 @@ export async function disconnectConnector(id: string): Promise<{ ok: boolean; co
   });
 }
 
-export async function testConnector(id: string): Promise<{ connector: ConnectorInfo }> {
-  return jsonFetch<{ connector: ConnectorInfo }>(`/api/connectors/${encodeURIComponent(id)}/test`, {
+export async function testConnector(id: string): Promise<{ connector: ConnectorInfo; pendingLogin?: boolean }> {
+  return jsonFetch<{ connector: ConnectorInfo; pendingLogin?: boolean }>(`/api/connectors/${encodeURIComponent(id)}/test`, {
     method: "POST",
   });
 }
