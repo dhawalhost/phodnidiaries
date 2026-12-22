@@ -8,7 +8,7 @@ import (
 	"github.com/dhawalhost/phodnidiaries/internal/model"
 )
 
-func (s *MemoryStore) CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, adminEmail string) (model.User, error) {
+func (s *MemoryStore) CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, superAdminEmails []string) (model.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -22,20 +22,11 @@ func (s *MemoryStore) CreateUser(displayName, email, passwordHash, preferredLang
 		preferredLang = "en"
 	}
 
+	// Only explicitly allowlisted internal emails get super_admin on signup.
+	// Everyone else starts as "new" unless promoted by an existing super_admin or CLI.
 	level := "new"
-	if adminEmail != "" && strings.EqualFold(strings.TrimSpace(adminEmail), email) {
-		level = "moderator"
-	} else {
-		hasMod := false
-		for _, u := range s.users {
-			if u.ContributorLevel == "moderator" {
-				hasMod = true
-				break
-			}
-		}
-		if !hasMod {
-			level = "moderator"
-		}
+	if isEmailInList(email, superAdminEmails) {
+		level = "super_admin"
 	}
 
 	now := time.Now().UTC()
@@ -154,7 +145,7 @@ func (s *MemoryStore) DeleteUserAccount(userID string, keepRecipes bool) error {
 
 func (s *MemoryStore) PromoteUser(email, level string) (model.User, error) {
 	if !validContributorLevels[level] {
-		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator")
+		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator, super_admin")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -33,7 +33,7 @@ import type {
 } from "../lib/types";
 
 export function ProfilePage({ lang }: { lang: Lang }) {
-  const { user, isModerator, authLoading, setUser, logout, refresh, aiSettings, setAiSettings } = useApp();
+  const { user, isModerator, isSuperAdmin, authLoading, setUser, logout, refresh, aiSettings, setAiSettings } = useApp();
   const [params, setParams] = useSearchParams();
   const rawTab = params.get("tab") ?? "submissions";
   const tab = (rawTab === "moderation" && !isModerator ? "submissions" : rawTab) as
@@ -92,7 +92,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   }, [loadData]);
 
   const loadConnectors = useCallback(async () => {
-    if (!isModerator) return [];
+    if (!isSuperAdmin) return [];
     try {
       const res = await fetchConnectors();
       setConnectorsEnabled(res.enabled);
@@ -101,17 +101,17 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     } catch {
       return [];
     }
-  }, [isModerator]);
+  }, [isSuperAdmin]);
 
   useEffect(() => {
-    if (isModerator && aiSettings.mode === "cli") {
+    if (isSuperAdmin && aiSettings.mode === "cli") {
       void loadConnectors();
     }
-  }, [isModerator, aiSettings.mode, loadConnectors]);
+  }, [isSuperAdmin, aiSettings.mode, loadConnectors]);
 
   // Fast 1-CLI poll while a browser sign-in session is active (~200ms vs ~4s for all 6).
   useEffect(() => {
-    if (!isModerator || !loginSession?.started || submittingCode) return;
+    if (!isSuperAdmin || !loginSession?.started || submittingCode) return;
     const cid = loginSession.connectorId;
     const timer = setInterval(() => {
       void testConnector(cid)
@@ -132,7 +132,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
         .catch(() => undefined);
     }, 2500);
     return () => clearInterval(timer);
-  }, [isModerator, loginSession, submittingCode, setAiSettings]);
+  }, [isSuperAdmin, loginSession, submittingCode, setAiSettings]);
 
   async function handleConsentToggle(field: "consentAnalytics" | "consentPersonalizedAds", value: boolean) {
     try {
@@ -428,7 +428,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
 
   const pendingSubs = submissions.filter((s) => s.status === "in_review");
   const pendingEdits = edits.filter((e) => e.status === "pending" || e.status === "escalated");
-  const aiModes = isModerator
+  const aiModes = isSuperAdmin
     ? ([
         ["default", "aiModeDefault"],
         ["byok", "aiModeBYOK"],
@@ -471,10 +471,10 @@ export function ProfilePage({ lang }: { lang: Lang }) {
 
       <div className="mt-8 lg:grid lg:grid-cols-12 lg:gap-12">
         <aside className="reveal reveal-delay-1 min-w-0 space-y-5 lg:col-span-5">
-          {isModerator && (
+          {isSuperAdmin && (
             <div className="rounded-[var(--radius-card)] border border-ink/20 bg-ink p-5 text-paper">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-turmeric">
-                Moderator Control Desk
+                Internal Control Desk
               </p>
               <h2 className="mt-1 font-display text-2xl">{t(lang, "adminTitle")}</h2>
               <p className="mt-1.5 text-xs leading-relaxed text-paper/80">
@@ -563,7 +563,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
               </div>
             )}
 
-            {isModerator && aiSettings.mode === "cli" && (
+            {isSuperAdmin && aiSettings.mode === "cli" && (
               <div className="mt-4 space-y-4 text-sm">
                 <div>
                   <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "connectorsSub")}</p>

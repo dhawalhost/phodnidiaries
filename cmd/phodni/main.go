@@ -50,10 +50,10 @@ func main() {
 		return
 	}
 
-	// CLI subcommand: `./bin/phodni promote <email> <new|contributor|trusted|moderator>`
+	// CLI subcommand: `./bin/phodni promote <email> <new|contributor|trusted|moderator|super_admin>`
 	if len(os.Args) > 1 && os.Args[1] == "promote" {
 		if len(os.Args) != 4 {
-			log.Fatal("usage: phodni promote <email> <new|contributor|trusted|moderator>")
+			log.Fatal("usage: phodni promote <email> <new|contributor|trusted|moderator|super_admin>")
 		}
 		u, err := pgStore.PromoteUser(os.Args[2], os.Args[3])
 		if err != nil {

@@ -131,13 +131,16 @@ func (s *Server) handleGetPolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	users := s.store.ListUsers()
+	superAdminCount := 0
 	modCount := 0
 	for _, us := range users {
-		if us.IsModerator() {
+		if us.IsSuperAdmin() {
+			superAdminCount++
+		} else if us.ContributorLevel == "moderator" {
 			modCount++
 		}
 	}
@@ -193,6 +196,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"usersTotal":         len(users),
+		"superAdminsCount":   superAdminCount,
 		"moderatorsCount":    modCount,
 		"recipesPublished":   len(recipes) - hiddenCount,
 		"recipesHidden":      hiddenCount,
@@ -208,7 +212,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	users := s.store.ListUsers()
@@ -219,7 +223,7 @@ func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminUpdateUserRole(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -237,7 +241,7 @@ func (s *Server) handleAdminUpdateUserRole(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusNotFound, "user not found")
 			return
 		}
-		if errors.Is(err, store.ErrLastModerator) {
+		if errors.Is(err, store.ErrLastSuperAdmin) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
@@ -249,7 +253,7 @@ func (s *Server) handleAdminUpdateUserRole(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleAdminRevokeUserSessions(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -263,7 +267,7 @@ func (s *Server) handleAdminRevokeUserSessions(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -274,10 +278,10 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	users := s.store.ListUsers()
 	var target *model.User
-	modCount := 0
+	superAdminCount := 0
 	for i := range users {
-		if users[i].IsModerator() {
-			modCount++
+		if users[i].IsSuperAdmin() {
+			superAdminCount++
 		}
 		if users[i].ID == userID {
 			target = &users[i]
@@ -287,8 +291,8 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "user not found")
 		return
 	}
-	if target.IsModerator() && modCount <= 1 {
-		writeError(w, http.StatusConflict, store.ErrLastModerator.Error())
+	if target.IsSuperAdmin() && superAdminCount <= 1 {
+		writeError(w, http.StatusConflict, store.ErrLastSuperAdmin.Error())
 		return
 	}
 	var req struct {
@@ -312,7 +316,7 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminListRecipes(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	recipes := s.store.ListPublishedRecipes(true)
@@ -323,7 +327,7 @@ func (s *Server) handleAdminListRecipes(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleAdminUpdateRecipe(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -357,7 +361,7 @@ func (s *Server) handleAdminUpdateRecipe(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAdminDeleteRecipe(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -375,14 +379,14 @@ func (s *Server) handleAdminDeleteRecipe(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAdminGetSettings(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.store.GetSettings())
 }
 
 func (s *Server) handleAdminSaveSettings(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -431,7 +435,7 @@ func (s *Server) handleAdminSaveSettings(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAdminListImports(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	list := s.store.ListRecentImports(50)
@@ -442,7 +446,7 @@ func (s *Server) handleAdminListImports(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleAdminGetAds(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	slots := s.store.ListAdSlots()
@@ -461,7 +465,7 @@ func (s *Server) handleAdminGetAds(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminUpsertAdSlot(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -491,7 +495,7 @@ func (s *Server) handleAdminUpsertAdSlot(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAdminCreateSponsor(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -529,7 +533,7 @@ func (s *Server) handleAdminCreateSponsor(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleAdminUpdateSponsor(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -570,7 +574,7 @@ func (s *Server) handleAdminUpdateSponsor(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleAdminDeleteSponsor(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -588,7 +592,7 @@ func (s *Server) handleAdminDeleteSponsor(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleAdminListPolicies(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	docs := s.store.ListPolicyDocuments()
@@ -599,7 +603,7 @@ func (s *Server) handleAdminListPolicies(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAdminSavePolicy(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireModerator(w, r)
+	actor, ok := s.requireSuperAdmin(w, r)
 	if !ok {
 		return
 	}
@@ -628,7 +632,7 @@ func (s *Server) handleAdminSavePolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminListAudit(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	logs := s.store.ListAuditLogs(100)

@@ -58,7 +58,7 @@ const TABS: { id: AdminTab; label: string }[] = [
 ];
 
 export function AdminPage({ lang }: { lang: Lang }) {
-  const { user, isModerator, authLoading, refresh: refreshBootstrap } = useApp();
+  const { user, isSuperAdmin, authLoading, refresh: refreshBootstrap } = useApp();
   const [params, setParams] = useSearchParams();
   const rawTab = params.get("tab") as AdminTab | null;
   const tab: AdminTab = rawTab && TABS.some((x) => x.id === rawTab) ? rawTab : "overview";
@@ -87,7 +87,7 @@ export function AdminPage({ lang }: { lang: Lang }) {
   }, []);
 
   const loadAll = useCallback(async () => {
-    if (!isModerator) return;
+    if (!isSuperAdmin) return;
     try {
       const [ov, us, rec, mod, cfg, con, imp, adsData, pol, aud] = await Promise.all([
         fetchAdminOverview(),
@@ -120,15 +120,15 @@ export function AdminPage({ lang }: { lang: Lang }) {
     } finally {
       setLoading(false);
     }
-  }, [isModerator, notify]);
+  }, [isSuperAdmin, notify]);
 
   useEffect(() => {
-    if (isModerator) {
+    if (isSuperAdmin) {
       void loadAll();
     } else if (!authLoading) {
       setLoading(false);
     }
-  }, [isModerator, authLoading, loadAll]);
+  }, [isSuperAdmin, authLoading, loadAll]);
 
   function selectTab(next: AdminTab) {
     setParams({ tab: next });
@@ -168,7 +168,7 @@ export function AdminPage({ lang }: { lang: Lang }) {
     );
   }
 
-  if (!isModerator) {
+  if (!isSuperAdmin) {
     return (
       <div className="mx-auto max-w-xl py-16 text-center">
         <div className="rounded-[var(--radius-panel)] border border-line bg-paper p-10 space-y-4">
@@ -194,7 +194,7 @@ export function AdminPage({ lang }: { lang: Lang }) {
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <div>
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
-              Control Desk · Moderator Only
+              Control Desk · Super Admin Only
             </p>
             <h1 className="mt-1.5 font-display text-4xl leading-[1.06] tracking-tight text-ink sm:text-5xl">
               {t(lang, "adminTitle")}
@@ -293,7 +293,11 @@ export function AdminPage({ lang }: { lang: Lang }) {
             <section className="space-y-8">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {[
-                  { label: "Total Users", value: overview.usersTotal, sub: `${overview.moderatorsCount} moderator(s)` },
+                  {
+                    label: "Total Users",
+                    value: overview.usersTotal,
+                    sub: `${overview.superAdminsCount ?? 0} super admin · ${overview.moderatorsCount} mod`,
+                  },
                   { label: "Published Recipes", value: overview.recipesPublished, sub: `${overview.recipesHidden} hidden` },
                   {
                     label: "Moderation Queue",

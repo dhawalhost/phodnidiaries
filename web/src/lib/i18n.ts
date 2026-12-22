@@ -404,8 +404,8 @@ const STRINGS = {
     hi: "यूज़र्स, रेसिपी, मॉडरेशन, AI, विज्ञापन, स्पॉन्सर, नीतियाँ और साइट सेटिंग्स एक जगह से संभालें।",
   },
   adminAccessDenied: {
-    en: "Moderator access is required to view the Super Admin Portal.",
-    hi: "सुपर एडमिन पोर्टल देखने के लिए मॉडरेटर अधिकार आवश्यक हैं।",
+    en: "Super Admin access is restricted to authorized internal team members.",
+    hi: "सुपर एडमिन पोर्टल केवल अधिकृत आंतरिक टीम सदस्यों के लिए है।",
   },
   adminOpenPortal: { en: "Open Super Admin Portal", hi: "सुपर एडमिन पोर्टल खोलें" },
   affiliateDisclosure: {

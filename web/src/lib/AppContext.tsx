@@ -50,6 +50,7 @@ type AppCtx = {
   user: AuthUser | null;
   isLoggedIn: boolean;
   isModerator: boolean;
+  isSuperAdmin: boolean;
   setUser: (u: AuthUser | null) => void;
   refreshAuth: () => Promise<void>;
   logout: () => Promise<void>;
@@ -210,7 +211,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refresh,
     user,
     isLoggedIn: Boolean(user),
-    isModerator: user?.contributorLevel === "moderator",
+    isModerator: user?.contributorLevel === "moderator" || user?.contributorLevel === "super_admin",
+    isSuperAdmin: user?.contributorLevel === "super_admin",
     setUser,
     refreshAuth,
     logout,

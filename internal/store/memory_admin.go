@@ -26,7 +26,7 @@ func (s *MemoryStore) ListUsers() []model.User {
 
 func (s *MemoryStore) UpdateUserRole(userID, level string) (model.User, error) {
 	if !validContributorLevels[level] {
-		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator")
+		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator, super_admin")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -34,15 +34,15 @@ func (s *MemoryStore) UpdateUserRole(userID, level string) (model.User, error) {
 	if !ok {
 		return model.User{}, ErrNotFound
 	}
-	if u.ContributorLevel == "moderator" && level != "moderator" {
-		modCount := 0
+	if u.ContributorLevel == "super_admin" && level != "super_admin" {
+		adminCount := 0
 		for _, other := range s.users {
-			if other.ContributorLevel == "moderator" {
-				modCount++
+			if other.ContributorLevel == "super_admin" {
+				adminCount++
 			}
 		}
-		if modCount <= 1 {
-			return model.User{}, ErrLastModerator
+		if adminCount <= 1 {
+			return model.User{}, ErrLastSuperAdmin
 		}
 	}
 	u.ContributorLevel = level

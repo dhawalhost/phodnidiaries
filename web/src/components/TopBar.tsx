@@ -13,7 +13,7 @@ const DESKTOP_LINKS: { path: string; key: StringKey }[] = [
 ];
 
 export function TopBar({ lang }: { lang: Lang }) {
-  const { user, isModerator, openAuth } = useApp();
+  const { user, isSuperAdmin, openAuth } = useApp();
   const { pathname, search } = useLocation();
   const rest = pathname.replace(/^\/(en|hi)/, "");
   const other: Lang = lang === "en" ? "hi" : "en";
@@ -68,7 +68,7 @@ export function TopBar({ lang }: { lang: Lang }) {
             <span className={lang === "hi" ? "text-ink" : "text-ink-soft"}>हिं</span>
           </Link>
 
-          {isModerator && (
+          {isSuperAdmin && (
             <Link
               to={href(lang, "/admin")}
               className={`press-tactile hidden h-9 items-center rounded-full border px-3.5 text-xs font-semibold lg:inline-flex ${

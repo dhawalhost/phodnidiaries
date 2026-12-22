@@ -10,7 +10,13 @@ import {
 import { href, tx } from "../../lib/i18n";
 import type { AuthUser, ContributorLevel, EnrichedRecipe, Lang } from "../../lib/types";
 
-const LEVELS: ContributorLevel[] = ["new", "contributor", "trusted", "moderator"];
+const LEVELS: { value: ContributorLevel; label: string }[] = [
+  { value: "new", label: "New" },
+  { value: "contributor", label: "Contributor" },
+  { value: "trusted", label: "Trusted" },
+  { value: "moderator", label: "Moderator" },
+  { value: "super_admin", label: "Super Admin" },
+];
 
 export function AdminUsersTab({
   users,
@@ -37,6 +43,11 @@ export function AdminUsersTab({
   });
 
   async function changeRole(u: AuthUser, role: ContributorLevel) {
+    if (u.contributorLevel === "super_admin" && role !== "super_admin") {
+      if (!window.confirm(`Revoke Super Admin access from ${u.displayName} (${u.email})?`)) return;
+    } else if (role === "super_admin" && u.contributorLevel !== "super_admin") {
+      if (!window.confirm(`Grant INTERNAL Super Admin access to ${u.displayName} (${u.email})? They will have full control over users, recipes, AI, ads, and policies.`)) return;
+    }
     setBusyId(u.id);
     try {
       await updateAdminUserRole(u.id, role);
@@ -133,8 +144,8 @@ export function AdminUsersTab({
                         className="h-9 rounded-full border border-line-strong bg-cream px-3 text-xs font-semibold text-ink"
                       >
                         {LEVELS.map((lvl) => (
-                          <option key={lvl} value={lvl}>
-                            {lvl}
+                          <option key={lvl.value} value={lvl.value}>
+                            {lvl.label}
                           </option>
                         ))}
                       </select>

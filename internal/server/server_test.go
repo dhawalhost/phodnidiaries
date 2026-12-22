@@ -31,6 +31,19 @@ func newTestServer(t *testing.T) (*server.Server, *importer.Pipeline) {
 	return server.New(s, p, dist), p
 }
 
+func newTestServerWithStore(t *testing.T) (*server.Server, *importer.Pipeline, *store.MemoryStore) {
+	t.Helper()
+	s := store.NewMemory(testfixtures.Ingredients(), testfixtures.Glossary(), testfixtures.Recipes())
+	p := importer.New(s)
+	p.SetStageDelay(0)
+	dist := fstest.MapFS{
+		"index.html": {
+			Data: []byte(`<!doctype html><html lang="en"><head><title>Phodni Diaries</title><meta name="description" content="Phodni Diaries description" /></head><body><div id="root"></div></body></html>`),
+		},
+	}
+	return server.New(s, p, dist), p, s
+}
+
 func registerUser(t *testing.T, srv http.Handler, name, email, password string) (*http.Cookie, model.User) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{
@@ -178,10 +191,13 @@ func TestBootstrapAndSearchAPI(t *testing.T) {
 }
 
 func TestImportSubmitModeratePublishAndSSR(t *testing.T) {
-	srv, p := newTestServer(t)
+	srv, p, st := newTestServerWithStore(t)
 	modCookie, modUser := registerUser(t, srv, "Dhawal", "dhawal@example.com", "strong-pass-123")
-	if modUser.ContributorLevel != "moderator" {
-		t.Fatalf("expected first user to become moderator, got %s", modUser.ContributorLevel)
+	if modUser.ContributorLevel != "new" {
+		t.Fatalf("expected unallowlisted first user to start as 'new', got %s", modUser.ContributorLevel)
+	}
+	if _, err := st.PromoteUser("dhawal@example.com", "moderator"); err != nil {
+		t.Fatal(err)
 	}
 	userCookie, regUser := registerUser(t, srv, "Meena", "meena@example.com", "strong-pass-456")
 	if regUser.ContributorLevel != "new" {
@@ -234,8 +250,11 @@ func TestImportSubmitModeratePublishAndSSR(t *testing.T) {
 }
 
 func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
-	srv, _ := newTestServer(t)
+	srv, _, st := newTestServerWithStore(t)
 	modCookie, _ := registerUser(t, srv, "Dhawal", "mod@example.com", "strong-pass-123")
+	if _, err := st.PromoteUser("mod@example.com", "moderator"); err != nil {
+		t.Fatal(err)
+	}
 	u1, _ := registerUser(t, srv, "User One", "u1@example.com", "strong-pass-123")
 	u2, _ := registerUser(t, srv, "User Two", "u2@example.com", "strong-pass-123")
 	u3, _ := registerUser(t, srv, "User Three", "u3@example.com", "strong-pass-123")
@@ -293,8 +312,11 @@ func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
 }
 
 func TestEmptyListEndpointsReturnArraysNotNull(t *testing.T) {
-	srv, _ := newTestServer(t)
+	srv, _, st := newTestServerWithStore(t)
 	modCookie, _ := registerUser(t, srv, "Mod", "mod@example.com", "strong-pass-123")
+	if _, err := st.PromoteUser("mod@example.com", "moderator"); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, path := range []string{"/api/submissions", "/api/reports"} {
 		rec := httptest.NewRecorder()
@@ -359,34 +381,79 @@ func TestAuthGuardsAndRBAC(t *testing.T) {
 		t.Fatalf("expected 403 for cross-origin POST, got %d", csrfRec.Code)
 	}
 
-	// Register moderator (1st) and regular user (2nd).
-	modCookie, _ := registerUser(t, srv, "Owner", "owner@example.com", "strong-pass-123")
-	userCookie, _ := registerUser(t, srv, "Cook", "cook@example.com", "strong-pass-123")
+	// Register super_admin (allowlisted), moderator (promoted), and regular user.
+	// Note: with empty allowlist above, test via fresh server with SUPER_ADMIN_EMAILS.
+	t.Setenv("SUPER_ADMIN_EMAILS", "owner@example.com,ops@example.com")
+	srv2, _, st2 := newTestServerWithStore(t)
+	adminCookie, adminUser := registerUser(t, srv2, "Owner", "owner@example.com", "strong-pass-123")
+	if adminUser.ContributorLevel != "super_admin" {
+		t.Fatalf("expected allowlisted owner to get super_admin, got %s", adminUser.ContributorLevel)
+	}
+	opsCookie, opsUser := registerUser(t, srv2, "Ops", "ops@example.com", "strong-pass-123")
+	if opsUser.ContributorLevel != "super_admin" {
+		t.Fatalf("expected allowlisted ops to get super_admin, got %s", opsUser.ContributorLevel)
+	}
+	modCookie, _ := registerUser(t, srv2, "Mod", "mod@example.com", "strong-pass-123")
+	if _, err := st2.PromoteUser("mod@example.com", "moderator"); err != nil {
+		t.Fatal(err)
+	}
+	userCookie, regUser := registerUser(t, srv2, "Cook", "cook@example.com", "strong-pass-123")
+	if regUser.ContributorLevel != "new" {
+		t.Fatalf("expected non-allowlisted user to get 'new', got %s", regUser.ContributorLevel)
+	}
 
-	// Regular user must get 403 on moderator-only routes.
+	// Regular user must get 403 on moderator & super_admin routes.
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/moderation/queue"},
 		{http.MethodGet, "/api/reports"},
 		{http.MethodGet, "/api/connectors"},
 		{http.MethodPost, "/api/connectors/claude/connect"},
+		{http.MethodGet, "/api/admin/overview"},
 	} {
 		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, userCookie))
+		srv2.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, userCookie))
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("regular user %s %s expected 403, got %d", tc.method, tc.path, rec.Code)
 		}
 	}
 
-	// Moderator can read connectors (returns enabled=false array) and connect returns 403 because ENABLE_LOCAL_CLI=false.
+	// Moderator CAN access community moderation queue & reports, but CANNOT access Super Admin or CLI connectors.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/moderation/queue"},
+		{http.MethodGet, "/api/reports"},
+	} {
+		rec := httptest.NewRecorder()
+		srv2.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, modCookie))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("moderator %s %s expected 200, got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/admin/overview"},
+		{http.MethodGet, "/api/admin/users"},
+		{http.MethodGet, "/api/admin/settings"},
+		{http.MethodGet, "/api/admin/ads"},
+		{http.MethodGet, "/api/admin/policies"},
+		{http.MethodGet, "/api/connectors"},
+		{http.MethodPost, "/api/connectors/claude/connect"},
+	} {
+		rec := httptest.NewRecorder()
+		srv2.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, modCookie))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("moderator %s %s expected 403 (super_admin only), got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+
+	// Super admin can read connectors (returns enabled=false array) and connect returns 403 because ENABLE_LOCAL_CLI=false.
 	crec := httptest.NewRecorder()
-	srv.ServeHTTP(crec, authedReq(http.MethodGet, "/api/connectors", nil, modCookie))
+	srv2.ServeHTTP(crec, authedReq(http.MethodGet, "/api/connectors", nil, adminCookie))
 	if crec.Code != http.StatusOK {
-		t.Fatalf("mod GET /api/connectors expected 200, got %d", crec.Code)
+		t.Fatalf("super_admin GET /api/connectors expected 200, got %d", crec.Code)
 	}
 	drec := httptest.NewRecorder()
-	srv.ServeHTTP(drec, authedReq(http.MethodPost, "/api/connectors/claude/connect", nil, modCookie))
+	srv2.ServeHTTP(drec, authedReq(http.MethodPost, "/api/connectors/claude/connect", nil, opsCookie))
 	if drec.Code != http.StatusForbidden {
-		t.Fatalf("mod connect with ENABLE_LOCAL_CLI=false expected 403, got %d", drec.Code)
+		t.Fatalf("super_admin connect with ENABLE_LOCAL_CLI=false expected 403, got %d", drec.Code)
 	}
 }
 
@@ -424,11 +491,19 @@ func TestDPDPExportAndAccountDeletion(t *testing.T) {
 }
 
 func TestAdminPortalRBACAndManagement(t *testing.T) {
-	srv, _ := newTestServer(t)
+	t.Setenv("SUPER_ADMIN_EMAILS", "admin@example.com")
+	srv, _, st := newTestServerWithStore(t)
 	modCookie, modUser := registerUser(t, srv, "Admin", "admin@example.com", "strong-pass-123")
+	if modUser.ContributorLevel != "super_admin" {
+		t.Fatalf("expected allowlisted admin to get super_admin, got %s", modUser.ContributorLevel)
+	}
 	userCookie, regUser := registerUser(t, srv, "Member", "member@example.com", "strong-pass-123")
+	// Promote member to moderator — must STILL get 403 on all /api/admin/* endpoints.
+	if _, err := st.PromoteUser("member@example.com", "moderator"); err != nil {
+		t.Fatal(err)
+	}
 
-	// Non-moderators must receive 403 on all admin routes.
+	// Non-super-admins (even moderators) must receive 403 on all admin routes.
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/admin/overview"},
 		{http.MethodGet, "/api/admin/users"},
@@ -441,15 +516,15 @@ func TestAdminPortalRBACAndManagement(t *testing.T) {
 		rec := httptest.NewRecorder()
 		srv.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, userCookie))
 		if rec.Code != http.StatusForbidden {
-			t.Fatalf("member %s %s expected 403, got %d", tc.method, tc.path, rec.Code)
+			t.Fatalf("moderator %s %s expected 403, got %d", tc.method, tc.path, rec.Code)
 		}
 	}
 
-	// Cannot demote the last active moderator.
+	// Cannot demote the last active super_admin.
 	demoteRec := httptest.NewRecorder()
-	srv.ServeHTTP(demoteRec, authedReq(http.MethodPatch, "/api/admin/users/"+modUser.ID+"/role", []byte(`{"contributorLevel":"new"}`), modCookie))
+	srv.ServeHTTP(demoteRec, authedReq(http.MethodPatch, "/api/admin/users/"+modUser.ID+"/role", []byte(`{"contributorLevel":"moderator"}`), modCookie))
 	if demoteRec.Code != http.StatusConflict {
-		t.Fatalf("expected 409 demoting last moderator, got %d (%s)", demoteRec.Code, demoteRec.Body.String())
+		t.Fatalf("expected 409 demoting last super_admin, got %d (%s)", demoteRec.Code, demoteRec.Body.String())
 	}
 
 	// Moderator can promote another user.

@@ -350,6 +350,7 @@ export type AdminAuditLog = {
 
 export type AdminOverview = {
   usersTotal: number;
+  superAdminsCount?: number;
   moderatorsCount: number;
   recipesPublished: number;
   recipesHidden: number;
@@ -414,7 +415,7 @@ export type SuggestionItem = {
   kind: "dish" | "ingredient";
 };
 
-export type ContributorLevel = "new" | "contributor" | "trusted" | "moderator";
+export type ContributorLevel = "new" | "contributor" | "trusted" | "moderator" | "super_admin";
 
 export type AuthUser = {
   id: string;

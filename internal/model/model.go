@@ -190,7 +190,7 @@ type User struct {
 	PreferredLang          string     `json:"preferredLang"`
 	DietPref               string     `json:"dietPref,omitempty"`
 	Allergies              []string   `json:"allergies"`
-	ContributorLevel       string     `json:"contributorLevel"` // new | contributor | trusted | moderator
+	ContributorLevel       string     `json:"contributorLevel"` // new | contributor | trusted | moderator | super_admin
 	ConsentAnalytics       bool       `json:"consentAnalytics"`
 	ConsentPersonalizedAds bool       `json:"consentPersonalizedAds"`
 	ConsentUpdatedAt       *time.Time `json:"consentUpdatedAt,omitempty"`
@@ -199,9 +199,14 @@ type User struct {
 	CreatedAt              time.Time  `json:"createdAt"`
 }
 
-// IsModerator reports whether the user holds moderator privileges.
+// IsSuperAdmin reports whether the user is an explicitly granted internal Super Admin.
+func (u User) IsSuperAdmin() bool {
+	return u.ContributorLevel == "super_admin"
+}
+
+// IsModerator reports whether the user holds community moderation privileges.
 func (u User) IsModerator() bool {
-	return u.ContributorLevel == "moderator"
+	return u.ContributorLevel == "moderator" || u.ContributorLevel == "super_admin"
 }
 
 // ImportJob tracks an asynchronous AI import pipeline run.

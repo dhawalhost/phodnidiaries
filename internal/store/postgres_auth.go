@@ -14,9 +14,23 @@ var validContributorLevels = map[string]bool{
 	"contributor": true,
 	"trusted":     true,
 	"moderator":   true,
+	"super_admin": true,
 }
 
-func (s *PostgresStore) CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, adminEmail string) (model.User, error) {
+func isEmailInList(email string, allowlist []string) bool {
+	target := strings.ToLower(strings.TrimSpace(email))
+	if target == "" {
+		return false
+	}
+	for _, entry := range allowlist {
+		if strings.ToLower(strings.TrimSpace(entry)) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *PostgresStore) CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, superAdminEmails []string) (model.User, error) {
 	ctx, cancel := s.bg()
 	defer cancel()
 
@@ -40,15 +54,11 @@ func (s *PostgresStore) CreateUser(displayName, email, passwordHash, preferredLa
 		return model.User{}, err
 	}
 
-	// Assign moderator to configured ADMIN_EMAIL or to the very first registered user.
+	// Only explicitly allowlisted internal emails get super_admin on signup.
+	// Everyone else starts as "new" unless promoted by an existing super_admin or CLI.
 	level := "new"
-	if adminEmail != "" && strings.EqualFold(strings.TrimSpace(adminEmail), email) {
-		level = "moderator"
-	} else {
-		var modCount int
-		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE contributor_level = 'moderator' AND deleted_at IS NULL`).Scan(&modCount); err == nil && modCount == 0 {
-			level = "moderator"
-		}
+	if isEmailInList(email, superAdminEmails) {
+		level = "super_admin"
 	}
 
 	now := time.Now().UTC()
@@ -291,7 +301,7 @@ func (s *PostgresStore) DeleteUserAccount(userID string, keepRecipes bool) error
 
 func (s *PostgresStore) PromoteUser(email, level string) (model.User, error) {
 	if !validContributorLevels[level] {
-		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator")
+		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator, super_admin")
 	}
 	ctx, cancel := s.bg()
 	defer cancel()

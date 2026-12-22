@@ -103,6 +103,18 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (model.User
 	return u, true
 }
 
+func (s *Server) requireSuperAdmin(w http.ResponseWriter, r *http.Request) (model.User, bool) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return model.User{}, false
+	}
+	if !u.IsSuperAdmin() {
+		writeError(w, http.StatusForbidden, "super admin access required")
+		return model.User{}, false
+	}
+	return u, true
+}
+
 func (s *Server) requireModerator(w http.ResponseWriter, r *http.Request) (model.User, bool) {
 	u, ok := s.requireAuth(w, r)
 	if !ok {
@@ -186,7 +198,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		req.PreferredLang,
 		req.ConsentAnalytics,
 		req.ConsentAds,
-		s.adminEmail,
+		s.superAdminEmails,
 	)
 	if err != nil {
 		if errors.Is(err, store.ErrEmailExists) {

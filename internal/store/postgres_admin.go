@@ -49,7 +49,7 @@ func (s *PostgresStore) ListUsers() []model.User {
 
 func (s *PostgresStore) UpdateUserRole(userID, level string) (model.User, error) {
 	if !validContributorLevels[level] {
-		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator")
+		return model.User{}, errors.New("level must be one of: new, contributor, trusted, moderator, super_admin")
 	}
 	ctx, cancel := s.bg()
 	defer cancel()
@@ -70,13 +70,13 @@ func (s *PostgresStore) UpdateUserRole(userID, level string) (model.User, error)
 		return model.User{}, err
 	}
 
-	if curLevel == "moderator" && level != "moderator" {
-		var modCount int
-		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE contributor_level = 'moderator' AND deleted_at IS NULL`).Scan(&modCount); err != nil {
+	if curLevel == "super_admin" && level != "super_admin" {
+		var adminCount int
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE contributor_level = 'super_admin' AND deleted_at IS NULL`).Scan(&adminCount); err != nil {
 			return model.User{}, err
 		}
-		if modCount <= 1 {
-			return model.User{}, ErrLastModerator
+		if adminCount <= 1 {
+			return model.User{}, ErrLastSuperAdmin
 		}
 	}
 

@@ -31,8 +31,23 @@ type Server struct {
 	mux              *http.ServeMux
 	handler          http.Handler
 	authLimiter      *rateLimiter
-	adminEmail       string
+	superAdminEmails []string
 	dailyImportLimit int
+}
+
+func parseEmailAllowlist(values ...string) []string {
+	seen := make(map[string]bool)
+	out := []string{}
+	for _, raw := range values {
+		for _, part := range strings.Split(raw, ",") {
+			e := strings.ToLower(strings.TrimSpace(part))
+			if e != "" && !seen[e] {
+				seen[e] = true
+				out = append(out, e)
+			}
+		}
+	}
+	return out
 }
 
 // New creates a new HTTP server handler.
@@ -51,7 +66,7 @@ func New(s store.Repository, p *importer.Pipeline, distFS fs.FS) *Server {
 		distFS:           distFS,
 		mux:              http.NewServeMux(),
 		authLimiter:      newRateLimiter(20, 15*time.Minute),
-		adminEmail:       strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
+		superAdminEmails: parseEmailAllowlist(os.Getenv("SUPER_ADMIN_EMAILS"), os.Getenv("ADMIN_EMAIL")),
 		dailyImportLimit: limit,
 	}
 	srv.routes()
@@ -162,7 +177,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	list := s.connectors.List(r.Context())
@@ -176,7 +191,7 @@ func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConnectConnector(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -197,7 +212,7 @@ func (s *Server) handleConnectConnector(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -238,7 +253,7 @@ func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleDisconnectConnector(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -259,7 +274,7 @@ func (s *Server) handleDisconnectConnector(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleTestConnector(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireModerator(w, r); !ok {
+	if _, ok := s.requireSuperAdmin(w, r); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -386,7 +401,7 @@ func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.store.GetSettings()
-	if cfg.AI.MaintenanceMode && !u.IsModerator() {
+	if cfg.AI.MaintenanceMode && !u.IsSuperAdmin() {
 		writeError(w, http.StatusServiceUnavailable, "AI recipe imports are temporarily paused for maintenance")
 		return
 	}
@@ -407,12 +422,12 @@ func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
 	req.AuthorName = u.DisplayName
 	req.RuntimeAI = &cfg.AI
 	if mode := strings.TrimSpace(r.Header.Get("X-LLM-Mode")); mode != "" {
-		if mode == "byok" && !cfg.AI.AllowBYOK && !u.IsModerator() {
+		if mode == "byok" && !cfg.AI.AllowBYOK && !u.IsSuperAdmin() {
 			writeError(w, http.StatusForbidden, "custom API keys (BYOK) are currently disabled by an administrator")
 			return
 		}
-		if mode == "cli" && (!u.IsModerator() || !cfg.AI.EnableLocalCLI) {
-			writeError(w, http.StatusForbidden, "local CLI connectors require moderator access and must be enabled")
+		if mode == "cli" && (!u.IsSuperAdmin() || !cfg.AI.EnableLocalCLI) {
+			writeError(w, http.StatusForbidden, "local CLI connectors require super admin access and must be enabled")
 			return
 		}
 		req.LLM = &importer.LLMOverride{

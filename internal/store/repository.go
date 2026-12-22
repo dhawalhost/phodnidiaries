@@ -15,7 +15,7 @@ type Repository interface {
 	Glossary() []model.GlossaryTerm
 
 	// Auth & DPDP account management
-	CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, adminEmail string) (model.User, error)
+	CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, superAdminEmails []string) (model.User, error)
 	GetUserAuthByEmail(email string) (model.User, string, error)
 	CreateSession(userID, tokenHash, userAgent string, expiresAt time.Time) error
 	GetSessionUser(tokenHash string) (model.User, bool)

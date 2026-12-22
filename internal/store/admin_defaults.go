@@ -10,8 +10,8 @@ import (
 	"github.com/dhawalhost/phodnidiaries/internal/model"
 )
 
-// ErrLastModerator prevents demoting or deleting the last active moderator account.
-var ErrLastModerator = errors.New("cannot demote or remove the last active moderator")
+// ErrLastSuperAdmin prevents demoting or deleting the last active super admin account.
+var ErrLastSuperAdmin = errors.New("cannot demote or remove the last active super admin")
 
 // DefaultAdminSettings returns safe defaults merged with optional environment fallbacks.
 func DefaultAdminSettings() model.AdminSettings {
