@@ -271,14 +271,14 @@ export function AddPage({ lang }: { lang: Lang }) {
         {aiSettings.mode === "byok"
           ? "Your key stays inside this browser and is never stored on the server."
           : aiSettings.mode === "cli"
-            ? "Runs your local CLI agent directly on localhost."
+            ? "Connected via AI Connectors on this machine (or Local Bridge for remote servers)."
             : "Use the My AI Subscription tab with Claude, ChatGPT, Gemini, or Grok at zero API cost."}
       </p>
       <Link
         to={href(lang, "/profile")}
         className="mt-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.08em] text-chilli underline underline-offset-4 hover:text-chilli-dark"
       >
-        {t(lang, "configureAI")}
+        {t(lang, aiSettings.mode === "cli" ? "connectorsTitle" : "configureAI")}
         <Icon name="chevron-right" size={14} />
       </Link>
     </div>

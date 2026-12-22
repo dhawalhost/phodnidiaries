@@ -259,6 +259,29 @@ export type UserAISettings = {
   bridgeToken?: string;
 };
 
+export type ConnectorInfo = {
+  id: string;
+  name: string;
+  plan: string;
+  installed: boolean;
+  version: string;
+  authenticated: boolean;
+  authDetail: string;
+  supportsWebLogin: boolean;
+  supportsLogout: boolean;
+  installCmd: string;
+  loginCmd: string;
+};
+
+export type ConnectorLoginSession = {
+  connectorId: string;
+  started: boolean;
+  authUrl?: string;
+  deviceCode?: string;
+  message: string;
+  output?: string;
+};
+
 export type SuggestionItem = {
   label: string;
   sub?: string;

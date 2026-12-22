@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test run run-local run-hotswap bridge dev dev-go dev-web deploy-ui migrate db-up db-down
+.PHONY: help build build-pi test run run-local run-hotswap bridge dev dev-go dev-web deploy-ui migrate db-up db-down
 
 UI_RELEASES_DIR ?= /tmp/phodni-ui/releases
 UI_CURRENT_LINK ?= /tmp/phodni-ui/current
@@ -12,14 +12,18 @@ build: ## Build Vite frontend and single Go binary (bin/phodni)
 	cd web && npm run build
 	go build -o bin/phodni ./cmd/phodni
 
+build-pi: ## Cross-compile single ARM64 binary for Raspberry Pi (bin/phodni-linux-arm64)
+	cd web && npm run build
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o bin/phodni-linux-arm64 ./cmd/phodni
+
 test: ## Run frontend (Vitest) and Go tests
 	cd web && npm test
 	go test -v ./internal/...
 
-run: build ## Load .env, build, and run server (embedded UI)
-	@$(ENV_LOAD); ./bin/phodni
+run: build ## Load .env, build, and run server with local AI Connectors enabled
+	@$(ENV_LOAD); ENABLE_LOCAL_CLI=true ./bin/phodni
 
-run-local: build ## Load .env, build, and run with local subscription CLIs (claude/codex/gemini/cursor-agent/agy/grok)
+run-local: build ## Alias for run (local Mac / Raspberry Pi with AI Connectors enabled)
 	@$(ENV_LOAD); ENABLE_LOCAL_CLI=true ./bin/phodni
 
 bridge: ## Run localhost subscription-AI companion bridge (no database needed)

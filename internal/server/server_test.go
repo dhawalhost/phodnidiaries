@@ -268,3 +268,33 @@ func TestEmptyListEndpointsReturnArraysNotNull(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectorsAPIDisabledByDefault(t *testing.T) {
+	t.Setenv("ENABLE_LOCAL_CLI", "false")
+	srv, _ := newTestServer(t)
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/connectors", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/api/connectors returned status %d", rec.Code)
+	}
+	var payload struct {
+		Enabled    bool            `json:"enabled"`
+		Connectors json.RawMessage `json:"connectors"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Enabled {
+		t.Fatal("expected enabled=false when ENABLE_LOCAL_CLI=false")
+	}
+	if val := strings.TrimSpace(string(payload.Connectors)); val == "" || val[0] != '[' {
+		t.Fatalf("expected connectors JSON array, got %q", val)
+	}
+
+	crec := httptest.NewRecorder()
+	srv.ServeHTTP(crec, httptest.NewRequest(http.MethodPost, "/api/connectors/claude/connect", nil))
+	if crec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when local connectors disabled, got %d", crec.Code)
+	}
+}

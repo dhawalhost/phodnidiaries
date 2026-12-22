@@ -1,5 +1,7 @@
 import type {
   BootstrapPayload,
+  ConnectorInfo,
+  ConnectorLoginSession,
   EditSnapshot,
   EditSuggestion,
   EnrichedRecipe,
@@ -71,6 +73,32 @@ export async function checkBridgeHealth(bridgeUrl: string): Promise<{ ok: boolea
   if (!res.ok) throw new Error(`Bridge returned HTTP ${res.status}`);
   const data = (await res.json()) as { ok?: boolean; clis?: string[] };
   return { ok: Boolean(data.ok), clis: Array.isArray(data.clis) ? data.clis : [] };
+}
+
+export async function fetchConnectors(): Promise<{ enabled: boolean; connectors: ConnectorInfo[] }> {
+  const data = await jsonFetch<{ enabled: boolean; connectors: ConnectorInfo[] }>("/api/connectors");
+  return {
+    enabled: Boolean(data.enabled),
+    connectors: Array.isArray(data.connectors) ? data.connectors : [],
+  };
+}
+
+export async function connectConnector(id: string): Promise<ConnectorLoginSession> {
+  return jsonFetch<ConnectorLoginSession>(`/api/connectors/${encodeURIComponent(id)}/connect`, {
+    method: "POST",
+  });
+}
+
+export async function disconnectConnector(id: string): Promise<{ ok: boolean; connector: ConnectorInfo }> {
+  return jsonFetch<{ ok: boolean; connector: ConnectorInfo }>(`/api/connectors/${encodeURIComponent(id)}/disconnect`, {
+    method: "POST",
+  });
+}
+
+export async function testConnector(id: string): Promise<{ connector: ConnectorInfo }> {
+  return jsonFetch<{ connector: ConnectorInfo }>(`/api/connectors/${encodeURIComponent(id)}/test`, {
+    method: "POST",
+  });
 }
 
 export async function startImport(payload: {

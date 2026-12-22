@@ -3,18 +3,24 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import {
   checkBridgeHealth,
+  connectConnector,
+  disconnectConnector,
   expireEdit,
+  fetchConnectors,
   fetchEdits,
   fetchModerationQueue,
   fetchSubmissions,
   moderateSubmission,
   resolveEdit,
   resolveReport,
+  testConnector,
 } from "../lib/api";
 import { useApp } from "../lib/AppContext";
 import { href, t, tx } from "../lib/i18n";
 import {
   PERSONAS,
+  type ConnectorInfo,
+  type ConnectorLoginSession,
   type EditSuggestion,
   type Lang,
   type LLMProviderId,
@@ -23,17 +29,8 @@ import {
   type Submission,
 } from "../lib/types";
 
-const CLI_LABELS: Record<string, string> = {
-  claude: "Claude (Pro / Max)",
-  codex: "Codex (ChatGPT Plus / Pro)",
-  gemini: "Gemini (Google AI)",
-  "cursor-agent": "Cursor (Pro)",
-  agy: "Antigravity",
-  grok: "Grok",
-};
-
 export function ProfilePage({ lang }: { lang: Lang }) {
-  const { personaId, setPersonaId, user, refresh, localCliEnabled, availableClis, aiSettings, setAiSettings } = useApp();
+  const { personaId, setPersonaId, user, refresh, aiSettings, setAiSettings } = useApp();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") ?? "submissions") as "submissions" | "edits" | "moderation";
 
@@ -42,11 +39,97 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [connectorsEnabled, setConnectorsEnabled] = useState(false);
+  const [connectorBusy, setConnectorBusy] = useState<string | null>(null);
+  const [loginSession, setLoginSession] = useState<ConnectorLoginSession | null>(null);
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [bridgeClis, setBridgeClis] = useState<string[]>([]);
   const [bridgeStatus, setBridgeStatus] = useState<"idle" | "checking" | "ok" | "error">("idle");
   const [bridgeErr, setBridgeErr] = useState<string | null>(null);
 
-  const detectedClis = bridgeClis.length > 0 ? bridgeClis : localCliEnabled ? availableClis : [];
+  const loadConnectors = useCallback(async () => {
+    try {
+      const res = await fetchConnectors();
+      setConnectorsEnabled(res.enabled);
+      setConnectors(res.connectors);
+      return res.connectors;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    if (aiSettings.mode === "cli") {
+      void loadConnectors();
+    }
+  }, [aiSettings.mode, loadConnectors]);
+
+  // Poll connector auth status while a browser sign-in session is active.
+  useEffect(() => {
+    if (!loginSession?.started) return;
+    const timer = setInterval(() => {
+      void loadConnectors().then((list) => {
+        const match = list.find((c) => c.id === loginSession.connectorId);
+        if (match?.authenticated) {
+          setLoginSession(null);
+          setAiSettings((prev) => ({ ...prev, cli: match.id, mode: "cli" }));
+          setToast(`${match.name} connected and set as active import engine.`);
+        }
+      });
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [loginSession, loadConnectors, setAiSettings]);
+
+  async function handleConnect(c: ConnectorInfo) {
+    setConnectorBusy(c.id);
+    setLoginSession(null);
+    try {
+      const session = await connectConnector(c.id);
+      setLoginSession(session);
+      if (!session.started) {
+        setToast(session.message);
+      }
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not start sign-in");
+    } finally {
+      setConnectorBusy(null);
+    }
+  }
+
+  async function handleDisconnect(c: ConnectorInfo) {
+    setConnectorBusy(c.id);
+    try {
+      await disconnectConnector(c.id);
+      if (loginSession?.connectorId === c.id) setLoginSession(null);
+      await loadConnectors();
+      setToast(`${c.name} disconnected.`);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not disconnect");
+    } finally {
+      setConnectorBusy(null);
+    }
+  }
+
+  async function handleTestConnector(c: ConnectorInfo) {
+    setConnectorBusy(c.id);
+    try {
+      const res = await testConnector(c.id);
+      setConnectors((prev) => prev.map((x) => (x.id === c.id ? res.connector : x)));
+      setToast(`${res.connector.name}: ${res.connector.authDetail}`);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Test failed");
+    } finally {
+      setConnectorBusy(null);
+    }
+  }
+
+  function copyCmd(cmd: string) {
+    void navigator.clipboard?.writeText(cmd).then(() => {
+      setCopiedCmd(cmd);
+      setTimeout(() => setCopiedCmd((prev) => (prev === cmd ? null : prev)), 2000);
+    });
+  }
 
   async function handleTestBridge() {
     setBridgeStatus("checking");
@@ -271,73 +354,206 @@ export function ProfilePage({ lang }: { lang: Lang }) {
 
             {aiSettings.mode === "cli" && (
               <div className="mt-4 space-y-4 text-sm">
-                {detectedClis.length > 0 ? (
-                  <div>
-                    <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "aiCliLocalNote")}</p>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {detectedClis.map((cli) => (
-                        <button
-                          key={cli}
-                          type="button"
-                          onClick={() => setAiSettings({ ...aiSettings, cli })}
-                          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                            aiSettings.cli === cli
-                              ? "border-leaf bg-leaf-soft text-leaf"
-                              : "border-line bg-cream/60 text-ink hover:border-ink"
+                <div>
+                  <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "connectorsSub")}</p>
+                  {!connectorsEnabled && (
+                    <p className="mt-2.5 rounded-xl border border-turmeric/40 bg-turmeric-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink">
+                      {t(lang, "aiCliHostedNote")}
+                    </p>
+                  )}
+                </div>
+
+                {connectorsEnabled && connectors.length > 0 && (
+                  <div className="space-y-2.5">
+                    {connectors.map((c) => {
+                      const active = aiSettings.cli === c.id;
+                      const busy = connectorBusy === c.id;
+                      const pendingLogin = loginSession?.connectorId === c.id && loginSession.started;
+                      const dotClass = c.authenticated
+                        ? "bg-leaf"
+                        : c.installed
+                          ? "bg-turmeric"
+                          : "bg-line-strong";
+                      const statusLabel = c.authenticated
+                        ? t(lang, "connectorConnected")
+                        : c.installed
+                          ? t(lang, "connectorSignInNeeded")
+                          : t(lang, "connectorNotInstalled");
+
+                      return (
+                        <div
+                          key={c.id}
+                          className={`rounded-xl border p-3.5 transition-colors ${
+                            active && c.authenticated
+                              ? "border-leaf/60 bg-leaf-soft/35"
+                              : "border-line bg-cream/40"
                           }`}
                         >
-                          {CLI_LABELS[cli] ?? cli}
-                        </button>
-                      ))}
-                    </div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+                                <span className="font-semibold text-ink">{c.name}</span>
+                                <span className="text-[0.68rem] text-ink-soft">{c.plan}</span>
+                              </div>
+                              <p className="mt-0.5 text-[0.72rem] text-ink-soft">
+                                {statusLabel}
+                                {c.version ? ` · ${c.version}` : ""}
+                                {c.authDetail && c.authDetail !== statusLabel ? ` — ${c.authDetail}` : ""}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {c.installed && c.authenticated && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setAiSettings({ ...aiSettings, cli: c.id })}
+                                  className={`press-tactile h-8 rounded-full px-3.5 text-xs font-semibold ${
+                                    active
+                                      ? "bg-leaf text-paper"
+                                      : "border border-leaf bg-paper text-leaf hover:bg-leaf-soft"
+                                  }`}
+                                >
+                                  {active ? t(lang, "connectorActive") : t(lang, "connectorUse")}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleTestConnector(c)}
+                                  className="press-tactile h-8 rounded-full border border-line-strong bg-paper px-3 text-xs font-semibold text-ink hover:border-ink disabled:opacity-50"
+                                >
+                                  {t(lang, "connectorTest")}
+                                </button>
+                                {c.supportsLogout && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleDisconnect(c)}
+                                    className="press-tactile h-8 rounded-full border border-line px-3 text-xs font-semibold text-chilli hover:border-chilli disabled:opacity-50"
+                                  >
+                                    {t(lang, "connectorDisconnect")}
+                                  </button>
+                                )}
+                              </>
+                            )}
+
+                            {c.installed && !c.authenticated && (
+                              <>
+                                {c.supportsWebLogin ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleConnect(c)}
+                                    className="press-tactile h-8 rounded-full bg-chilli px-4 text-xs font-semibold text-paper hover:bg-chilli-dark disabled:opacity-50"
+                                  >
+                                    {t(lang, "connectorConnect")}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => copyCmd(c.loginCmd)}
+                                    className="press-tactile font-mono-num h-8 rounded-full border border-ink bg-paper px-3 text-[0.7rem] font-semibold text-ink hover:bg-ink hover:text-paper"
+                                  >
+                                    {copiedCmd === c.loginCmd ? "Copied" : `${t(lang, "connectorCopyCmd")}: ${c.loginCmd}`}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleTestConnector(c)}
+                                  className="press-tactile h-8 rounded-full border border-line-strong bg-paper px-3 text-xs font-semibold text-ink hover:border-ink disabled:opacity-50"
+                                >
+                                  {t(lang, "connectorTest")}
+                                </button>
+                              </>
+                            )}
+
+                            {!c.installed && (
+                              <button
+                                type="button"
+                                onClick={() => copyCmd(c.installCmd)}
+                                className="press-tactile font-mono-num max-w-full truncate rounded-lg border border-line bg-paper px-2.5 py-1.5 text-left text-[0.68rem] text-ink-soft hover:border-ink hover:text-ink"
+                              >
+                                {copiedCmd === c.installCmd ? "Copied install command" : c.installCmd}
+                              </button>
+                            )}
+                          </div>
+
+                          {pendingLogin && loginSession && (
+                            <div className="mt-3 space-y-2 rounded-lg border border-turmeric/50 bg-turmeric-soft p-3 text-xs">
+                              <p className="font-semibold text-ink">{t(lang, "connectorWaitingAuth")}</p>
+                              {loginSession.authUrl && (
+                                <a
+                                  href={loginSession.authUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="press-tactile inline-flex h-8 items-center gap-1.5 rounded-full bg-chilli px-4 text-xs font-semibold text-paper hover:bg-chilli-dark"
+                                >
+                                  {t(lang, "connectorOpenLogin")}
+                                  <Icon name="chevron-right" size={14} />
+                                </a>
+                              )}
+                              {loginSession.deviceCode && (
+                                <p className="font-mono-num text-xs text-ink">
+                                  Code: <strong className="rounded bg-paper px-2 py-0.5">{loginSession.deviceCode}</strong>
+                                </p>
+                              )}
+                              {!loginSession.authUrl && (
+                                <p className="text-ink-soft">{loginSession.message}</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                ) : (
-                  <p className="rounded-xl border border-turmeric/40 bg-turmeric-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink">
-                    {t(lang, "aiCliHostedNote")}
-                  </p>
                 )}
 
-                <div className="space-y-2.5 border-t border-line pt-4">
-                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
-                    {t(lang, "bridgeTitle")}
-                  </p>
-                  <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "bridgeSub")}</p>
-                  <input
-                    type="url"
-                    value={aiSettings.bridgeUrl ?? "http://127.0.0.1:43115"}
-                    onChange={(e) => setAiSettings({ ...aiSettings, bridgeUrl: e.target.value })}
-                    placeholder="http://127.0.0.1:43115"
-                    className="font-mono-num h-10 w-full rounded-xl border border-line bg-cream/50 px-3 text-xs outline-none focus:border-chilli focus:bg-paper"
-                  />
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={aiSettings.bridgeToken ?? ""}
-                    onChange={(e) => setAiSettings({ ...aiSettings, bridgeToken: e.target.value })}
-                    placeholder="Pairing token (phb_...)"
-                    className="font-mono-num h-10 w-full rounded-xl border border-line bg-cream/50 px-3 text-xs outline-none focus:border-chilli focus:bg-paper"
-                  />
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleTestBridge()}
-                      disabled={bridgeStatus === "checking"}
-                      className="press-tactile h-9 rounded-full border border-ink bg-paper px-4 text-xs font-semibold text-ink hover:bg-ink hover:text-paper disabled:opacity-60"
-                    >
-                      {t(lang, "bridgeTestBtn")}
-                    </button>
-                    {bridgeStatus === "ok" && (
-                      <span className="text-xs font-semibold text-leaf">
-                        {t(lang, "bridgeConnected")} · {bridgeClis.length > 0 ? bridgeClis.join(", ") : "0 CLIs"}
-                      </span>
-                    )}
-                    {bridgeStatus === "error" && (
-                      <span className="text-xs font-medium text-chilli">
-                        {bridgeErr || t(lang, "bridgeError")}
-                      </span>
-                    )}
+                <details className="rounded-xl border border-line bg-cream/30 px-3.5 py-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-ink-soft hover:text-ink">
+                    {t(lang, "connectorAdvancedBridge")}
+                  </summary>
+                  <div className="mt-3 space-y-2.5">
+                    <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "bridgeSub")}</p>
+                    <input
+                      type="url"
+                      value={aiSettings.bridgeUrl ?? "http://127.0.0.1:43115"}
+                      onChange={(e) => setAiSettings({ ...aiSettings, bridgeUrl: e.target.value })}
+                      placeholder="http://127.0.0.1:43115"
+                      className="font-mono-num h-10 w-full rounded-xl border border-line bg-paper px-3 text-xs outline-none focus:border-chilli"
+                    />
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={aiSettings.bridgeToken ?? ""}
+                      onChange={(e) => setAiSettings({ ...aiSettings, bridgeToken: e.target.value })}
+                      placeholder="Pairing token (phb_...)"
+                      className="font-mono-num h-10 w-full rounded-xl border border-line bg-paper px-3 text-xs outline-none focus:border-chilli"
+                    />
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleTestBridge()}
+                        disabled={bridgeStatus === "checking"}
+                        className="press-tactile h-9 rounded-full border border-ink bg-paper px-4 text-xs font-semibold text-ink hover:bg-ink hover:text-paper disabled:opacity-60"
+                      >
+                        {t(lang, "bridgeTestBtn")}
+                      </button>
+                      {bridgeStatus === "ok" && (
+                        <span className="text-xs font-semibold text-leaf">
+                          {t(lang, "bridgeConnected")} · {bridgeClis.length > 0 ? bridgeClis.join(", ") : "0 CLIs"}
+                        </span>
+                      )}
+                      {bridgeStatus === "error" && (
+                        <span className="text-xs font-medium text-chilli">
+                          {bridgeErr || t(lang, "bridgeError")}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </details>
               </div>
             )}
           </div>

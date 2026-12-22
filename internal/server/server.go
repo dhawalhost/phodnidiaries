@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dhawalhost/phodnidiaries/internal/connectors"
 	"github.com/dhawalhost/phodnidiaries/internal/importer"
 	"github.com/dhawalhost/phodnidiaries/internal/model"
 	"github.com/dhawalhost/phodnidiaries/internal/nutrition"
@@ -21,19 +22,22 @@ import (
 
 // Server wires HTTP API endpoints, SSR SEO injection, and embedded SPA assets.
 type Server struct {
-	store    store.Repository
-	pipeline *importer.Pipeline
-	distFS   fs.FS
-	mux      *http.ServeMux
+	store      store.Repository
+	pipeline   *importer.Pipeline
+	connectors *connectors.Manager
+	distFS     fs.FS
+	mux        *http.ServeMux
 }
 
 // New creates a new HTTP server handler.
 func New(s store.Repository, p *importer.Pipeline, distFS fs.FS) *Server {
+	cliEnabled, _ := p.LocalCLIStatus()
 	srv := &Server{
-		store:    s,
-		pipeline: p,
-		distFS:   distFS,
-		mux:      http.NewServeMux(),
+		store:      s,
+		pipeline:   p,
+		connectors: connectors.New(cliEnabled),
+		distFS:     distFS,
+		mux:        http.NewServeMux(),
 	}
 	srv.routes()
 	return srv
@@ -71,6 +75,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/moderation/queue", s.handleModerationQueue)
 	s.mux.HandleFunc("POST /api/moderation/submissions/{id}", s.handleModerateSubmission)
 
+	s.mux.HandleFunc("GET /api/connectors", s.handleListConnectors)
+	s.mux.HandleFunc("POST /api/connectors/{id}/connect", s.handleConnectConnector)
+	s.mux.HandleFunc("POST /api/connectors/{id}/disconnect", s.handleDisconnectConnector)
+	s.mux.HandleFunc("POST /api/connectors/{id}/test", s.handleTestConnector)
+
 	s.mux.HandleFunc("/", s.handleSPA)
 }
 
@@ -99,6 +108,67 @@ func parseLang(v string) model.Lang {
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
+	list := s.connectors.List(r.Context())
+	if list == nil {
+		list = []connectors.ConnectorInfo{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":    s.connectors.Enabled(),
+		"connectors": list,
+	})
+}
+
+func (s *Server) handleConnectConnector(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	session, err := s.connectors.StartLogin(id)
+	if err != nil {
+		if errors.Is(err, connectors.ErrDisabled) {
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		}
+		if errors.Is(err, connectors.ErrUnknown) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, session)
+}
+
+func (s *Server) handleDisconnectConnector(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.connectors.Disconnect(r.Context(), id); err != nil {
+		if errors.Is(err, connectors.ErrDisabled) {
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		}
+		if errors.Is(err, connectors.ErrUnknown) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	info, _ := s.connectors.Test(r.Context(), id)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "connector": info})
+}
+
+func (s *Server) handleTestConnector(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	info, err := s.connectors.Test(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, connectors.ErrUnknown) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"connector": info})
 }
 
 func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {
