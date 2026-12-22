@@ -297,6 +297,36 @@ func (p *Pipeline) run(id string, req Request) {
 			Severity:    "info",
 		})
 	}
+	if flags == nil {
+		flags = []model.ImportFlag{}
+	}
+	if safetyWarnings == nil {
+		safetyWarnings = []model.SafetyWarning{}
+	}
+	if duplicates == nil {
+		duplicates = []model.DuplicateMatch{}
+	}
+	if recipe.Meal == nil {
+		recipe.Meal = []string{}
+	}
+	if recipe.Tags == nil {
+		recipe.Tags = []string{}
+	}
+	if recipe.Keywords == nil {
+		recipe.Keywords = []string{}
+	}
+	if recipe.Utensils == nil {
+		recipe.Utensils = []model.T{}
+	}
+	if recipe.BeforeYouStart == nil {
+		recipe.BeforeYouStart = []model.T{}
+	}
+	if recipe.Groups == nil {
+		recipe.Groups = []model.IngredientGroup{}
+	}
+	if recipe.Steps == nil {
+		recipe.Steps = []model.Step{}
+	}
 	p.sleepStage()
 
 	// Stage 4: Bilingual check / translation marker
@@ -671,6 +701,35 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 	return parsed, flags, modelUsed, cost, err
 }
 
+func normalizeUnit(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "cup", "cups", "c":
+		return "cup"
+	case "tbsp", "tbs", "tablespoon", "tablespoons":
+		return "tbsp"
+	case "tsp", "teaspoon", "teaspoons":
+		return "tsp"
+	case "g", "gm", "gms", "gram", "grams":
+		return "g"
+	case "ml", "milliliter", "milliliters", "millilitre", "millilitres":
+		return "ml"
+	case "katori", "katoris":
+		return "katori"
+	case "pinch", "pinches":
+		return "pinch"
+	case "clove", "cloves":
+		return "clove"
+	case "inch", "inches":
+		return "inch"
+	case "leaf", "leaves", "sprig", "sprigs":
+		return "leaves"
+	case "piece", "pieces", "pc", "pcs", "medium", "large", "small", "whole", "no", "nos":
+		return "piece"
+	default:
+		return "piece"
+	}
+}
+
 func (p *Pipeline) parseStructuredRecipeJSON(responseText string) (model.Recipe, []model.ImportFlag, error) {
 	start := strings.Index(responseText, "{")
 	end := strings.LastIndex(responseText, "}")
@@ -693,12 +752,34 @@ func (p *Pipeline) parseStructuredRecipeJSON(responseText string) (model.Recipe,
 	if len(parsed.Meal) == 0 {
 		parsed.Meal = inferMeals(parsed.Title.EN)
 	}
-	// Match ingredients back against our canonical master list.
+	if parsed.Tags == nil {
+		parsed.Tags = []string{}
+	}
+	if parsed.Keywords == nil {
+		parsed.Keywords = []string{}
+	}
+	if parsed.Utensils == nil {
+		parsed.Utensils = []model.T{}
+	}
+	if parsed.BeforeYouStart == nil {
+		parsed.BeforeYouStart = []model.T{}
+	}
+	if parsed.Groups == nil {
+		parsed.Groups = []model.IngredientGroup{}
+	}
+	if parsed.Steps == nil {
+		parsed.Steps = []model.Step{}
+	}
+	// Match ingredients back against our canonical master list and normalize units.
 	ings := p.store.Ingredients()
-	var flags []model.ImportFlag
+	flags := []model.ImportFlag{}
 	for gi := range parsed.Groups {
+		if parsed.Groups[gi].Items == nil {
+			parsed.Groups[gi].Items = []model.RecipeItem{}
+		}
 		for ii := range parsed.Groups[gi].Items {
 			it := &parsed.Groups[gi].Items[ii]
+			it.Unit = normalizeUnit(it.Unit)
 			match, ok := matchIngredient(it.RawName+" "+it.Ing, ings)
 			if ok {
 				it.Ing = match.ID

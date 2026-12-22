@@ -184,3 +184,34 @@ func TestBuildCLIArgsAndAllowlist(t *testing.T) {
 		t.Fatalf("expected allowlist error for bash, got %v", err)
 	}
 }
+
+func TestImportNormalizesUnitsAndNeverSerializesNullSlices(t *testing.T) {
+	s := newTestStore()
+	p := importer.New(s)
+	p.SetStageDelay(0)
+
+	pasted := `{"title":{"en":"Test Rajma","hi":"टेस्ट राजमा"},"baseServings":4,"groups":[{"name":{"en":"Ingredients","hi":"सामग्री"},"items":[{"rawName":"water","qty":3,"unit":"cups"},{"rawName":"onion","qty":2,"unit":"medium"}]}],"steps":[{"text":{"en":"Simmer gently.","hi":"धीमी आँच पर पकाएँ।"}}]}`
+
+	job := p.RunSync(importer.Request{
+		SourceType: "json",
+		RawText:    pasted,
+		LLM:        &importer.LLMOverride{Mode: "json"},
+	})
+	if job.Stage != "done" || job.Recipe == nil {
+		t.Fatalf("expected done job, got stage=%s err=%s", job.Stage, job.Error)
+	}
+	items := job.Recipe.Groups[0].Items
+	if items[0].Unit != "cup" || items[1].Unit != "piece" {
+		t.Fatalf("expected normalized units cup & piece, got %q & %q", items[0].Unit, items[1].Unit)
+	}
+	raw, err := json.Marshal(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(raw)
+	for _, bad := range []string{`"flags":null`, `"duplicates":null`, `"safetyWarnings":null`, `"tags":null`, `"keywords":null`} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("serialized ImportJob must not contain %s: %s", bad, out)
+		}
+	}
+}

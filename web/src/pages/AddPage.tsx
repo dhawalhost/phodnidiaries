@@ -353,6 +353,13 @@ export function AddPage({ lang }: { lang: Lang }) {
   }
 
   if (phase === "preview" && draft && job) {
+    const safetyWarnings = job.safetyWarnings ?? [];
+    const duplicates = job.duplicates ?? [];
+    const flags = job.flags ?? [];
+    const firstGroup = draft.groups?.[0];
+    const ingItems = firstGroup?.items ?? [];
+    const steps = draft.steps ?? [];
+
     return (
       <div className="pt-6 pb-12 lg:grid lg:grid-cols-12 lg:gap-12">
         <aside className="mb-6 min-w-0 lg:col-span-4 lg:mb-0">
@@ -439,24 +446,24 @@ export function AddPage({ lang }: { lang: Lang }) {
         </aside>
 
         <section className="min-w-0 space-y-6 lg:col-span-8">
-          {job.safetyWarnings.length > 0 && (
+          {safetyWarnings.length > 0 && (
             <div className="rounded-[var(--radius-card)] border border-chilli bg-chilli-soft p-5">
               <p className="flex items-center gap-2 font-semibold text-chilli">
                 <Icon name="alert" size={18} />
                 {t(lang, "safetyCheckTitle")}
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-ink">
-                {job.safetyWarnings.map((w) => (
+                {safetyWarnings.map((w) => (
                   <li key={w.code}>{tx(lang, w.message)}</li>
                 ))}
               </ul>
             </div>
           )}
 
-          {job.duplicates.length > 0 && (
+          {duplicates.length > 0 && (
             <div className="rounded-[var(--radius-card)] border border-turmeric bg-turmeric-soft p-5 text-sm">
               <p className="font-semibold text-ink">{t(lang, "duplicateCheckTitle")}</p>
-              {job.duplicates.map((d) => (
+              {duplicates.map((d) => (
                 <p key={d.slug} className="mt-1 text-ink-soft">
                   Looks like <strong className="text-ink">{tx(lang, d.title)}</strong> by {d.author} (
                   <span className="font-mono-num">{Math.round(d.similarity * 100)}%</span> match)
@@ -465,13 +472,13 @@ export function AddPage({ lang }: { lang: Lang }) {
             </div>
           )}
 
-          {job.flags.length > 0 && (
+          {flags.length > 0 && (
             <div className="rounded-[var(--radius-card)] border border-turmeric/60 bg-turmeric-soft p-4">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink">
                 Assumptions to verify
               </p>
               <ul className="mt-2 space-y-1.5 text-sm text-ink">
-                {job.flags.map((f, idx) => (
+                {flags.map((f, idx) => (
                   <li key={idx}>
                     <span className="font-semibold">{f.original}:</span>{" "}
                     <span className="text-ink-soft">{f.reason}</span>
@@ -489,7 +496,7 @@ export function AddPage({ lang }: { lang: Lang }) {
                 </span>
                 <input
                   type="text"
-                  value={draft.title[previewLang]}
+                  value={draft.title?.[previewLang] ?? draft.title?.en ?? ""}
                   onChange={(e) =>
                     setDraft({ ...draft, title: { ...draft.title, [previewLang]: e.target.value } })
                   }
@@ -518,11 +525,11 @@ export function AddPage({ lang }: { lang: Lang }) {
             <div className="flex items-baseline justify-between border-b border-line pb-2.5">
               <h2 className="font-display text-2xl text-ink">{t(lang, "ingredients")}</h2>
               <span className="font-mono-num text-xs text-ink-soft">
-                {draft.groups[0]?.items.length ?? 0} items
+                {ingItems.length} items
               </span>
             </div>
             <ul className="mt-3 space-y-2">
-              {draft.groups[0]?.items.map((item, idx) => {
+              {ingItems.map((item, idx) => {
                 const ing = ingMap[item.ing];
                 return (
                   <li
@@ -540,25 +547,27 @@ export function AddPage({ lang }: { lang: Lang }) {
                         min="0.25"
                         value={item.qty}
                         onChange={(e) => {
+                          if (!firstGroup) return;
                           const val = Number(e.target.value) || 0.25;
-                          const items = draft.groups[0].items.map((it, k) =>
+                          const items = ingItems.map((it, k) =>
                             k === idx ? { ...it, qty: val, flagged: false } : it,
                           );
-                          setDraft({ ...draft, groups: [{ ...draft.groups[0], items }] });
+                          setDraft({ ...draft, groups: [{ ...firstGroup, items }] });
                         }}
                         className="font-mono-num h-10 w-18 rounded-lg border border-line bg-paper px-2 text-center text-sm font-semibold outline-none focus:border-chilli"
                       />
                       <select
                         value={item.unit}
                         onChange={(e) => {
-                          const items = draft.groups[0].items.map((it, k) =>
+                          if (!firstGroup) return;
+                          const items = ingItems.map((it, k) =>
                             k === idx ? { ...it, unit: e.target.value as Unit, flagged: false } : it,
                           );
-                          setDraft({ ...draft, groups: [{ ...draft.groups[0], items }] });
+                          setDraft({ ...draft, groups: [{ ...firstGroup, items }] });
                         }}
                         className="h-10 rounded-lg border border-line bg-paper px-2 text-sm outline-none focus:border-chilli"
                       >
-                        {["tsp", "tbsp", "cup", "katori", "g", "ml", "piece", "clove", "inch", "pinch"].map((u) => (
+                        {["tsp", "tbsp", "cup", "katori", "g", "ml", "piece", "clove", "inch", "pinch", "leaves"].map((u) => (
                           <option key={u} value={u}>
                             {u}
                           </option>
@@ -582,10 +591,10 @@ export function AddPage({ lang }: { lang: Lang }) {
           <div>
             <div className="flex items-baseline justify-between border-b border-line pb-2.5">
               <h2 className="font-display text-2xl text-ink">{t(lang, "steps")}</h2>
-              <span className="font-mono-num text-xs text-ink-soft">{draft.steps.length} steps</span>
+              <span className="font-mono-num text-xs text-ink-soft">{steps.length} steps</span>
             </div>
             <ol className="mt-3 space-y-3">
-              {draft.steps.map((s, idx) => (
+              {steps.map((s, idx) => (
                 <li key={idx} className="rounded-[var(--radius-card)] border border-line bg-paper p-4">
                   <div className="flex gap-3">
                     <span className="font-mono-num pt-1 text-lg font-semibold text-chilli/70">
@@ -594,12 +603,12 @@ export function AddPage({ lang }: { lang: Lang }) {
                     <div className="min-w-0 flex-1">
                       <textarea
                         rows={2}
-                        value={s.text[previewLang]}
+                        value={s.text?.[previewLang] ?? s.text?.en ?? ""}
                         onChange={(e) => {
-                          const steps = draft.steps.map((st, k) =>
+                          const nextSteps = steps.map((st, k) =>
                             k === idx ? { ...st, text: { ...st.text, [previewLang]: e.target.value } } : st,
                           );
-                          setDraft({ ...draft, steps });
+                          setDraft({ ...draft, steps: nextSteps });
                         }}
                         className="w-full resize-y bg-transparent text-[0.98rem] leading-relaxed text-ink outline-none"
                       />

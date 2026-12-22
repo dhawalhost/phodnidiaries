@@ -1113,7 +1113,46 @@ func (s *PostgresStore) ResolveReport(id, action string) (model.Report, error) {
 	return rep, nil
 }
 
+func normalizeImportJob(job *model.ImportJob) {
+	if job.Flags == nil {
+		job.Flags = []model.ImportFlag{}
+	}
+	if job.SafetyWarnings == nil {
+		job.SafetyWarnings = []model.SafetyWarning{}
+	}
+	if job.Duplicates == nil {
+		job.Duplicates = []model.DuplicateMatch{}
+	}
+	if job.Diet != nil && job.Diet.Allergens == nil {
+		job.Diet.Allergens = []string{}
+	}
+	if job.Recipe != nil {
+		if job.Recipe.Meal == nil {
+			job.Recipe.Meal = []string{}
+		}
+		if job.Recipe.Tags == nil {
+			job.Recipe.Tags = []string{}
+		}
+		if job.Recipe.Keywords == nil {
+			job.Recipe.Keywords = []string{}
+		}
+		if job.Recipe.Utensils == nil {
+			job.Recipe.Utensils = []model.T{}
+		}
+		if job.Recipe.BeforeYouStart == nil {
+			job.Recipe.BeforeYouStart = []model.T{}
+		}
+		if job.Recipe.Groups == nil {
+			job.Recipe.Groups = []model.IngredientGroup{}
+		}
+		if job.Recipe.Steps == nil {
+			job.Recipe.Steps = []model.Step{}
+		}
+	}
+}
+
 func (s *PostgresStore) SaveImportJob(job model.ImportJob) {
+	normalizeImportJob(&job)
 	s.importMu.Lock()
 	s.importCache[job.ID] = job
 	s.importMu.Unlock()
@@ -1202,6 +1241,7 @@ func (s *PostgresStore) GetImportJob(id string) (model.ImportJob, bool) {
 	_ = json.Unmarshal(flagRaw, &job.Flags)
 	_ = json.Unmarshal(warnRaw, &job.SafetyWarnings)
 	_ = json.Unmarshal(dupRaw, &job.Duplicates)
+	normalizeImportJob(&job)
 
 	s.importMu.Lock()
 	s.importCache[job.ID] = job

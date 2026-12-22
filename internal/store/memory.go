@@ -485,6 +485,7 @@ func (s *MemoryStore) ResolveReport(id, action string) (model.Report, error) {
 }
 
 func (s *MemoryStore) SaveImportJob(job model.ImportJob) {
+	normalizeImportJob(&job)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.imports[job.ID] = job
