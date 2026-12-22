@@ -69,3 +69,21 @@ func TestManagerDisabledAndUnknown(t *testing.T) {
 		t.Fatalf("expected ErrUnknown on test, got %v", err)
 	}
 }
+
+func TestSubmitCodeErrors(t *testing.T) {
+	disabled := connectors.New(false)
+	if _, _, err := disabled.SubmitCode(context.Background(), "claude", "abc"); !errors.Is(err, connectors.ErrDisabled) {
+		t.Fatalf("expected ErrDisabled, got %v", err)
+	}
+
+	enabled := connectors.New(true)
+	if _, _, err := enabled.SubmitCode(context.Background(), "does-not-exist", "abc"); !errors.Is(err, connectors.ErrUnknown) {
+		t.Fatalf("expected ErrUnknown, got %v", err)
+	}
+	if _, _, err := enabled.SubmitCode(context.Background(), "claude", "   "); err == nil {
+		t.Fatal("expected error for empty code")
+	}
+	if _, _, err := enabled.SubmitCode(context.Background(), "claude", "abc#state"); !errors.Is(err, connectors.ErrNoActiveLogin) {
+		t.Fatalf("expected ErrNoActiveLogin, got %v", err)
+	}
+}

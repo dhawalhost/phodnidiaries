@@ -286,6 +286,15 @@ const STRINGS = {
     hi: "रिमोट सर्वर? लोकल ब्रिज से जोड़ें",
   },
   connectorCopyCmd: { en: "Copy", hi: "कॉपी" },
+  connectorCodePlaceholder: {
+    en: "Paste authentication code here",
+    hi: "ऑथेंटिकेशन कोड यहाँ पेस्ट करें",
+  },
+  connectorSubmitCode: { en: "Verify code", hi: "कोड सत्यापित करें" },
+  connectorCodeHint: {
+    en: "After signing in, copy the code shown in your browser and paste it below.",
+    hi: "लॉगिन के बाद ब्राउज़र में दिखा कोड कॉपी कर नीचे पेस्ट करें।",
+  },
   aiKeyPrivacy: {
     en: "Saved only in your browser localStorage. Sent over HTTPS per import and never stored on our server.",
     hi: "केवल आपके ब्राउज़र में सेव होती है। हमारे सर्वर पर कभी सेव नहीं की जाती।",

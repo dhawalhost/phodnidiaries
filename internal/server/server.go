@@ -77,6 +77,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /api/connectors", s.handleListConnectors)
 	s.mux.HandleFunc("POST /api/connectors/{id}/connect", s.handleConnectConnector)
+	s.mux.HandleFunc("POST /api/connectors/{id}/code", s.handleSubmitConnectorCode)
 	s.mux.HandleFunc("POST /api/connectors/{id}/disconnect", s.handleDisconnectConnector)
 	s.mux.HandleFunc("POST /api/connectors/{id}/test", s.handleTestConnector)
 
@@ -137,6 +138,43 @@ func (s *Server) handleConnectConnector(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, session)
+}
+
+func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Code string `json:"code"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid code payload")
+		return
+	}
+	if strings.TrimSpace(req.Code) == "" {
+		writeError(w, http.StatusBadRequest, "authentication code is required")
+		return
+	}
+	info, msg, err := s.connectors.SubmitCode(r.Context(), id, req.Code)
+	if err != nil {
+		if errors.Is(err, connectors.ErrDisabled) {
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		}
+		if errors.Is(err, connectors.ErrUnknown) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if errors.Is(err, connectors.ErrNoActiveLogin) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        info.Authenticated,
+		"connector": info,
+		"message":   msg,
+	})
 }
 
 func (s *Server) handleDisconnectConnector(w http.ResponseWriter, r *http.Request) {

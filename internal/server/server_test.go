@@ -297,4 +297,10 @@ func TestConnectorsAPIDisabledByDefault(t *testing.T) {
 	if crec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 when local connectors disabled, got %d", crec.Code)
 	}
+
+	srec := httptest.NewRecorder()
+	srv.ServeHTTP(srec, httptest.NewRequest(http.MethodPost, "/api/connectors/claude/code", strings.NewReader(`{"code":"test"}`)))
+	if srec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for code submission when local connectors disabled, got %d", srec.Code)
+	}
 }

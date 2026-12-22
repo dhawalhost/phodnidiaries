@@ -13,6 +13,7 @@ import {
   moderateSubmission,
   resolveEdit,
   resolveReport,
+  submitConnectorCode,
   testConnector,
 } from "../lib/api";
 import { useApp } from "../lib/AppContext";
@@ -43,6 +44,8 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   const [connectorsEnabled, setConnectorsEnabled] = useState(false);
   const [connectorBusy, setConnectorBusy] = useState<string | null>(null);
   const [loginSession, setLoginSession] = useState<ConnectorLoginSession | null>(null);
+  const [authCode, setAuthCode] = useState("");
+  const [submittingCode, setSubmittingCode] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [bridgeClis, setBridgeClis] = useState<string[]>([]);
   const [bridgeStatus, setBridgeStatus] = useState<"idle" | "checking" | "ok" | "error">("idle");
@@ -84,6 +87,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   async function handleConnect(c: ConnectorInfo) {
     setConnectorBusy(c.id);
     setLoginSession(null);
+    setAuthCode("");
     try {
       const session = await connectConnector(c.id);
       setLoginSession(session);
@@ -94,6 +98,29 @@ export function ProfilePage({ lang }: { lang: Lang }) {
       setToast(e instanceof Error ? e.message : "Could not start sign-in");
     } finally {
       setConnectorBusy(null);
+    }
+  }
+
+  async function handleSubmitCode(c: ConnectorInfo, e: React.FormEvent) {
+    e.preventDefault();
+    const code = authCode.trim();
+    if (!code) return;
+    setSubmittingCode(true);
+    try {
+      const res = await submitConnectorCode(c.id, code);
+      setConnectors((prev) => prev.map((x) => (x.id === c.id ? res.connector : x)));
+      if (res.ok) {
+        setLoginSession(null);
+        setAuthCode("");
+        setAiSettings((prev) => ({ ...prev, mode: "cli", cli: c.id }));
+        setToast(`${c.name} connected and set as active import engine.`);
+      } else {
+        setToast(res.message || "Code was not accepted — click Connect to get a fresh link.");
+      }
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Could not verify code");
+    } finally {
+      setSubmittingCode(false);
     }
   }
 
@@ -502,6 +529,31 @@ export function ProfilePage({ lang }: { lang: Lang }) {
                               )}
                               {!loginSession.authUrl && (
                                 <p className="text-ink-soft">{loginSession.message}</p>
+                              )}
+                              {loginSession.acceptsCode && (
+                                <form
+                                  onSubmit={(e) => void handleSubmitCode(c, e)}
+                                  className="mt-2 space-y-2 border-t border-turmeric/35 pt-2.5"
+                                >
+                                  <p className="text-ink-soft">{t(lang, "connectorCodeHint")}</p>
+                                  <div className="flex flex-col gap-2 sm:flex-row">
+                                    <input
+                                      type="text"
+                                      autoComplete="off"
+                                      value={authCode}
+                                      onChange={(e) => setAuthCode(e.target.value)}
+                                      placeholder={t(lang, "connectorCodePlaceholder")}
+                                      className="font-mono-num h-9 min-w-0 flex-1 rounded-lg border border-line-strong bg-paper px-3 text-xs text-ink outline-none focus:border-chilli"
+                                    />
+                                    <button
+                                      type="submit"
+                                      disabled={submittingCode || !authCode.trim()}
+                                      className="press-tactile h-9 shrink-0 rounded-full bg-chilli px-4 text-xs font-semibold text-paper hover:bg-chilli-dark disabled:opacity-50"
+                                    >
+                                      {t(lang, "connectorSubmitCode")}
+                                    </button>
+                                  </div>
+                                </form>
                               )}
                             </div>
                           )}

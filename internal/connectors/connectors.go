@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +20,8 @@ var (
 	ErrDisabled = errors.New("local CLI connectors are disabled on this server (set ENABLE_LOCAL_CLI=true)")
 	// ErrUnknown is returned for any connector ID outside the allowlist.
 	ErrUnknown = errors.New("unknown connector")
+	// ErrNoActiveLogin is returned when submitting a code without an active pending login session.
+	ErrNoActiveLogin = errors.New("no active sign-in session — click Connect first to get a fresh link")
 )
 
 var (
@@ -47,10 +48,34 @@ type ConnectorInfo struct {
 type LoginSession struct {
 	ConnectorID string `json:"connectorId"`
 	Started     bool   `json:"started"`
+	AcceptsCode bool   `json:"acceptsCode"`
 	AuthURL     string `json:"authUrl,omitempty"`
 	DeviceCode  string `json:"deviceCode,omitempty"`
 	Message     string `json:"message"`
 	Output      string `json:"output,omitempty"`
+}
+
+type loginProc struct {
+	cancel context.CancelFunc
+	stdin  io.WriteCloser
+	done   chan error
+
+	mu     sync.Mutex
+	output strings.Builder
+}
+
+func (lp *loginProc) appendOutput(s string) {
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	if lp.output.Len() < 64*1024 {
+		lp.output.WriteString(s)
+	}
+}
+
+func (lp *loginProc) getOutput() string {
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	return lp.output.String()
 }
 
 type spec struct {
@@ -133,7 +158,7 @@ func findSpec(id string) (spec, bool) {
 type Manager struct {
 	enabled      bool
 	mu           sync.Mutex
-	activeLogins map[string]context.CancelFunc
+	activeLogins map[string]*loginProc
 
 	lookPath func(file string) (string, error)
 	execCmd  func(ctx context.Context, name string, args ...string) ([]byte, error)
@@ -144,7 +169,7 @@ type Manager struct {
 func New(enabled bool) *Manager {
 	return &Manager{
 		enabled:      enabled,
-		activeLogins: make(map[string]context.CancelFunc),
+		activeLogins: make(map[string]*loginProc),
 		lookPath:     exec.LookPath,
 		execCmd: func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, name, args...).CombinedOutput()
@@ -352,41 +377,68 @@ func (m *Manager) StartLogin(id string) (LoginSession, error) {
 	// Prevent headless Raspberry Pi or background server from crashing on GUI browser launch.
 	cmd.Env = append(os.Environ(), "NO_OPEN_BROWSER=1", "BROWSER=echo")
 
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		return LoginSession{}, err
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		cancel()
 		return LoginSession{}, err
 	}
 	cmd.Stderr = cmd.Stdout
 
 	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
 		cancel()
 		return LoginSession{}, fmt.Errorf("failed to start %s login: %w", sp.name, err)
 	}
 
+	proc := &loginProc{
+		cancel: cancel,
+		stdin:  stdin,
+		done:   make(chan error, 1),
+	}
 	m.mu.Lock()
-	m.activeLogins[id] = cancel
+	m.activeLogins[id] = proc
 	m.mu.Unlock()
 
-	linesCh := make(chan string, 64)
+	chunksCh := make(chan string, 64)
 	go func() {
-		defer close(linesCh)
-		scanner := bufio.NewScanner(io.LimitReader(stdout, 64*1024))
-		for scanner.Scan() {
-			linesCh <- scanner.Text()
+		defer close(chunksCh)
+		buf := make([]byte, 2048)
+		for {
+			n, readErr := stdout.Read(buf)
+			if n > 0 {
+				chunk := string(buf[:n])
+				proc.appendOutput(chunk)
+				select {
+				case chunksCh <- chunk:
+				default:
+				}
+			}
+			if readErr != nil {
+				return
+			}
 		}
 	}()
 
 	go func() {
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
+		proc.done <- waitErr
+		close(proc.done)
+		_ = stdin.Close()
 		cancel()
 		m.mu.Lock()
-		delete(m.activeLogins, id)
+		if cur, ok := m.activeLogins[id]; ok && cur == proc {
+			delete(m.activeLogins, id)
+		}
 		m.mu.Unlock()
 	}()
 
-	// Wait up to 3.5s to capture the official OAuth URL / device code printed by the CLI.
-	var collected []string
+	// Wait up to 3.5s to capture the official OAuth URL / device code / code prompt printed by the CLI.
 	var authURL, deviceCode string
 	deadline := time.NewTimer(3500 * time.Millisecond)
 	defer deadline.Stop()
@@ -394,14 +446,14 @@ func (m *Manager) StartLogin(id string) (LoginSession, error) {
 loop:
 	for {
 		select {
-		case line, ok := <-linesCh:
+		case _, ok := <-chunksCh:
 			if !ok {
 				break loop
 			}
-			collected = append(collected, line)
-			joined := strings.Join(collected, "\n")
+			joined := proc.getOutput()
 			authURL, deviceCode = ExtractLoginDetails(joined)
-			if authURL != "" && (id != "codex" || deviceCode != "") {
+			lower := strings.ToLower(joined)
+			if authURL != "" && (id == "claude" && strings.Contains(lower, "paste code") || (id != "claude" && id != "codex") || deviceCode != "") {
 				break loop
 			}
 		case <-deadline.C:
@@ -409,19 +461,79 @@ loop:
 		}
 	}
 
-	joined := strings.TrimSpace(strings.Join(collected, "\n"))
+	joined := strings.TrimSpace(proc.getOutput())
+	authURL, deviceCode = ExtractLoginDetails(joined)
+	acceptsCode := id == "claude" || strings.Contains(strings.ToLower(joined), "paste code")
 	msg := "Waiting for sign-in to complete in your browser..."
-	if authURL == "" {
+	if acceptsCode {
+		msg = "Open the sign-in page, copy the authentication code, and paste it below."
+	} else if authURL == "" {
 		msg = fmt.Sprintf("Login started. If no link appeared, run '%s' in your terminal.", sp.loginCmd)
 	}
 	return LoginSession{
 		ConnectorID: id,
 		Started:     true,
+		AcceptsCode: acceptsCode,
 		AuthURL:     authURL,
 		DeviceCode:  deviceCode,
 		Message:     msg,
 		Output:      joined,
 	}, nil
+}
+
+// SubmitCode writes a user-pasted authentication code straight to the running official CLI stdin pipe and waits for completion.
+// The code is never logged or persisted.
+func (m *Manager) SubmitCode(ctx context.Context, id, code string) (ConnectorInfo, string, error) {
+	if !m.enabled {
+		return ConnectorInfo{}, "", ErrDisabled
+	}
+	if _, ok := findSpec(id); !ok {
+		return ConnectorInfo{}, "", ErrUnknown
+	}
+	trimmed := strings.TrimSpace(code)
+	if trimmed == "" {
+		return ConnectorInfo{}, "", errors.New("authentication code is required")
+	}
+
+	m.mu.Lock()
+	proc, ok := m.activeLogins[id]
+	m.mu.Unlock()
+	if !ok || proc == nil {
+		return ConnectorInfo{}, "", ErrNoActiveLogin
+	}
+
+	if _, err := io.WriteString(proc.stdin, trimmed+"\n"); err != nil {
+		return ConnectorInfo{}, "", fmt.Errorf("could not send code to %s (session may have expired): %w", id, err)
+	}
+	_ = proc.stdin.Close()
+
+	waitTimer := time.NewTimer(10 * time.Second)
+	defer waitTimer.Stop()
+	select {
+	case <-proc.done:
+	case <-waitTimer.C:
+	case <-ctx.Done():
+	}
+
+	info, err := m.Test(ctx, id)
+	if err != nil {
+		return ConnectorInfo{}, "", err
+	}
+
+	msg := ""
+	if !info.Authenticated {
+		out := proc.getOutput()
+		for _, line := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
+			t := strings.TrimSpace(line)
+			if strings.Contains(strings.ToLower(t), "login failed") || strings.Contains(strings.ToLower(t), "invalid") || strings.Contains(strings.ToLower(t), "expired") {
+				msg = t
+			}
+		}
+		if msg == "" {
+			msg = "Code was not accepted — click Connect to get a fresh sign-in link."
+		}
+	}
+	return info, msg, nil
 }
 
 // Disconnect cancels any pending login and runs the official CLI logout command.
@@ -461,8 +573,11 @@ func (m *Manager) Disconnect(ctx context.Context, id string) error {
 func (m *Manager) cancelLogin(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if cancel, ok := m.activeLogins[id]; ok {
-		cancel()
+	if proc, ok := m.activeLogins[id]; ok {
+		if proc.stdin != nil {
+			_ = proc.stdin.Close()
+		}
+		proc.cancel()
 		delete(m.activeLogins, id)
 	}
 }

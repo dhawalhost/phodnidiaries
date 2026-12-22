@@ -276,6 +276,7 @@ export type ConnectorInfo = {
 export type ConnectorLoginSession = {
   connectorId: string;
   started: boolean;
+  acceptsCode?: boolean;
   authUrl?: string;
   deviceCode?: string;
   message: string;
