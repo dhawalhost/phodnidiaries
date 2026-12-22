@@ -2,7 +2,8 @@ import { Link } from "react-router-dom";
 import { useApp } from "../lib/AppContext";
 import { href, t, tx } from "../lib/i18n";
 import { totalMin } from "../lib/recipe-math";
-import { PERSONAS, type DietType, type EnrichedRecipe, type Lang } from "../lib/types";
+import { type DietType, type EnrichedRecipe, type Lang } from "../lib/types";
+import { AuthPanel } from "./AuthPanel";
 import { DishArt } from "./DishArt";
 import { Icon } from "./Icon";
 
@@ -261,7 +262,7 @@ export function SponsoredBanner({
 }
 
 export function AuthModal({ lang }: { lang: Lang }) {
-  const { authOpen, closeAuth, completeAuth } = useApp();
+  const { authOpen, closeAuth } = useApp();
   if (!authOpen) return null;
 
   return (
@@ -272,11 +273,14 @@ export function AuthModal({ lang }: { lang: Lang }) {
       onClick={closeAuth}
     >
       <div
-        className="reveal w-full max-w-sm rounded-3xl border border-line bg-cream p-6 shadow-2xl"
+        className="reveal max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-line bg-cream p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-2xl text-ink">{t(lang, "loginRequiredTitle")}</h2>
+          <div>
+            <h2 className="font-display text-2xl text-ink">{t(lang, "loginRequiredTitle")}</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{t(lang, "loginRequiredSub")}</p>
+          </div>
           <button
             type="button"
             onClick={closeAuth}
@@ -286,21 +290,8 @@ export function AuthModal({ lang }: { lang: Lang }) {
             <Icon name="x" />
           </button>
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{t(lang, "loginRequiredSub")}</p>
-        <div className="mt-5 space-y-2.5">
-          {(["meena", "dhawal"] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => completeAuth(id)}
-              className="press-tactile flex h-12 w-full items-center justify-between rounded-full bg-ink px-5 text-sm font-semibold text-cream hover:bg-chilli"
-            >
-              <span>
-                {t(lang, "continueAs")} {PERSONAS[id].name}
-              </span>
-              <Icon name="chevron-right" size={18} />
-            </button>
-          ))}
+        <div className="mt-5">
+          <AuthPanel lang={lang} />
         </div>
       </div>
     </div>

@@ -191,8 +191,8 @@ export function RecipePage({ lang }: { lang: Lang }) {
     );
     try {
       await createEditSuggestion(recipe.slug, {
-        proposerId: user.id,
-        proposerName: user.name,
+        proposerId: user?.id ?? "",
+        proposerName: user?.displayName ?? "",
         reason: editReason,
         after: {
           title: recipe.title,
@@ -214,8 +214,8 @@ export function RecipePage({ lang }: { lang: Lang }) {
     if (!recipe) return;
     try {
       const res = await createReport(recipe.slug, {
-        reporterId: user.id,
-        reporterName: user.name,
+        reporterId: user?.id ?? "",
+        reporterName: user?.displayName ?? "",
         reason: reportReason,
         details: reportDetails,
       });

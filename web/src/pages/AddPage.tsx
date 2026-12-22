@@ -163,7 +163,7 @@ export function AddPage({ lang }: { lang: Lang }) {
         url,
         photoDataUrl,
         lang,
-        authorName: user.name,
+        authorName: user?.displayName ?? "",
         aiSettings,
       });
       setJob(created);
@@ -200,8 +200,8 @@ export function AddPage({ lang }: { lang: Lang }) {
     try {
       await submitRecipe({
         recipe: draft,
-        authorId: user.id,
-        authorName: user.name,
+        authorId: user?.id ?? "",
+        authorName: user?.displayName ?? "",
         safetyWarnings: job.safetyWarnings ?? [],
         duplicates: job.duplicates ?? [],
         flags: job.flags ?? [],

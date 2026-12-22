@@ -181,10 +181,34 @@ type SafetyWarning struct {
 	Message T      `json:"message"`
 }
 
+// User represents an authenticated Phodni Diaries account.
+// Contact email lives in the restricted user_contacts table in PostgreSQL (DPDP minimization).
+type User struct {
+	ID                     string     `json:"id"`
+	DisplayName            string     `json:"displayName"`
+	Email                  string     `json:"email"`
+	PreferredLang          string     `json:"preferredLang"`
+	DietPref               string     `json:"dietPref,omitempty"`
+	Allergies              []string   `json:"allergies"`
+	ContributorLevel       string     `json:"contributorLevel"` // new | contributor | trusted | moderator
+	ConsentAnalytics       bool       `json:"consentAnalytics"`
+	ConsentPersonalizedAds bool       `json:"consentPersonalizedAds"`
+	ConsentUpdatedAt       *time.Time `json:"consentUpdatedAt,omitempty"`
+	TermsAcceptedAt        *time.Time `json:"termsAcceptedAt,omitempty"`
+	AgeConfirmedAt         *time.Time `json:"ageConfirmedAt,omitempty"`
+	CreatedAt              time.Time  `json:"createdAt"`
+}
+
+// IsModerator reports whether the user holds moderator privileges.
+func (u User) IsModerator() bool {
+	return u.ContributorLevel == "moderator"
+}
+
 // ImportJob tracks an asynchronous AI import pipeline run.
 type ImportJob struct {
 	ID             string            `json:"id"`
-	SourceType     string            `json:"sourceType"` // text | photo | website | video
+	UserID         string            `json:"userId,omitempty"`
+	SourceType     string            `json:"sourceType"` // text | photo | website | video | json
 	Stage          string            `json:"stage"`      // reading | structuring | nutrition | translating | done | error
 	StageMessage   T                 `json:"stageMessage"`
 	Recipe         *Recipe           `json:"recipe,omitempty"`

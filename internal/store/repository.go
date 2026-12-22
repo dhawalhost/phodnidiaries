@@ -1,6 +1,10 @@
 package store
 
-import "github.com/dhawalhost/phodnidiaries/internal/model"
+import (
+	"time"
+
+	"github.com/dhawalhost/phodnidiaries/internal/model"
+)
 
 // Repository abstracts all persistence operations for Phodni Diaries.
 // Production and local dev use PostgresStore (backed by PostgreSQL / Supabase);
@@ -9,6 +13,17 @@ type Repository interface {
 	Ingredients() []model.Ingredient
 	IngredientMap() map[string]model.Ingredient
 	Glossary() []model.GlossaryTerm
+
+	// Auth & DPDP account management
+	CreateUser(displayName, email, passwordHash, preferredLang string, consentAnalytics, consentAds bool, adminEmail string) (model.User, error)
+	GetUserAuthByEmail(email string) (model.User, string, error)
+	CreateSession(userID, tokenHash, userAgent string, expiresAt time.Time) error
+	GetSessionUser(tokenHash string) (model.User, bool)
+	DeleteSession(tokenHash string) error
+	UpdateUser(userID, displayName, preferredLang, dietPref string, consentAnalytics, consentAds *bool) (model.User, error)
+	DeleteUserAccount(userID string, keepRecipes bool) error
+	PromoteUser(email, level string) (model.User, error)
+	CountUserImportsToday(userID string) int
 
 	ListPublishedRecipes(includeHidden bool) []model.EnrichedRecipe
 	GetRecipe(slug string, includeHidden bool) (model.EnrichedRecipe, bool)

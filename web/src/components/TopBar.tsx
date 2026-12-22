@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import { useApp } from "../lib/AppContext";
 import { href, t, type StringKey } from "../lib/i18n";
 import type { Lang } from "../lib/types";
 import { Icon } from "./Icon";
@@ -12,6 +13,7 @@ const DESKTOP_LINKS: { path: string; key: StringKey }[] = [
 ];
 
 export function TopBar({ lang }: { lang: Lang }) {
+  const { user, openAuth } = useApp();
   const { pathname, search } = useLocation();
   const rest = pathname.replace(/^\/(en|hi)/, "");
   const other: Lang = lang === "en" ? "hi" : "en";
@@ -65,6 +67,23 @@ export function TopBar({ lang }: { lang: Lang }) {
             <span className="mx-1.5 text-line-strong">/</span>
             <span className={lang === "hi" ? "text-ink" : "text-ink-soft"}>हिं</span>
           </Link>
+
+          {user ? (
+            <Link
+              to={href(lang, "/profile")}
+              className="press-tactile hidden h-9 max-w-[9rem] items-center truncate rounded-full border border-line-strong bg-paper px-3.5 text-xs font-semibold text-ink hover:border-ink lg:inline-flex"
+            >
+              {user.displayName}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={openAuth}
+              className="press-tactile hidden h-9 items-center rounded-full border border-line-strong bg-paper px-3.5 text-xs font-semibold text-ink hover:border-ink lg:inline-flex"
+            >
+              {t(lang, "authSignIn")}
+            </button>
+          )}
 
           <Link
             to={href(lang, "/add")}

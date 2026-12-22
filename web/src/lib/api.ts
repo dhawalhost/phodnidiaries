@@ -1,4 +1,5 @@
 import type {
+  AuthUser,
   BootstrapPayload,
   ConnectorInfo,
   ConnectorLoginSession,
@@ -22,6 +23,7 @@ const BOOTSTRAP_CACHE_KEY = "pd.bootstrap.cache";
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
@@ -30,6 +32,65 @@ async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(err.error || `Request failed (${res.status})`);
   }
   return res.json() as Promise<T>;
+}
+
+export async function fetchMe(): Promise<AuthUser | null> {
+  const data = await jsonFetch<{ user: AuthUser | null }>("/api/auth/me");
+  return data.user ?? null;
+}
+
+export async function loginUser(payload: { email: string; password: string }): Promise<AuthUser> {
+  const data = await jsonFetch<{ user: AuthUser }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return data.user;
+}
+
+export async function registerUser(payload: {
+  displayName: string;
+  email: string;
+  password: string;
+  preferredLang: Lang;
+  confirmAge18: boolean;
+  acceptTerms: boolean;
+  consentAnalytics: boolean;
+  consentPersonalizedAds: boolean;
+}): Promise<AuthUser> {
+  const data = await jsonFetch<{ user: AuthUser }>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return data.user;
+}
+
+export async function logoutUser(): Promise<void> {
+  await jsonFetch<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+}
+
+export async function updateMe(payload: {
+  displayName?: string;
+  preferredLang?: Lang;
+  dietPref?: string;
+  consentAnalytics?: boolean;
+  consentPersonalizedAds?: boolean;
+}): Promise<AuthUser> {
+  const data = await jsonFetch<{ user: AuthUser }>("/api/auth/me", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return data.user;
+}
+
+export async function exportMyData(): Promise<unknown> {
+  return jsonFetch<unknown>("/api/auth/export");
+}
+
+export async function deleteMyAccount(keepRecipes: boolean): Promise<void> {
+  await jsonFetch<{ ok: boolean }>("/api/auth/me", {
+    method: "DELETE",
+    body: JSON.stringify({ keepRecipes }),
+  });
 }
 
 export async function fetchBootstrap(): Promise<BootstrapPayload> {

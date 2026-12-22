@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { AuthPanel } from "../components/AuthPanel";
 import { Icon } from "../components/Icon";
 import {
   checkBridgeHealth,
   connectConnector,
+  deleteMyAccount,
   disconnectConnector,
   expireEdit,
+  exportMyData,
   fetchConnectors,
   fetchEdits,
   fetchModerationQueue,
@@ -15,31 +18,41 @@ import {
   resolveReport,
   submitConnectorCode,
   testConnector,
+  updateMe,
 } from "../lib/api";
 import { useApp } from "../lib/AppContext";
 import { href, t, tx } from "../lib/i18n";
-import {
-  PERSONAS,
-  type ConnectorInfo,
-  type ConnectorLoginSession,
-  type EditSuggestion,
-  type Lang,
-  type LLMProviderId,
-  type PersonaId,
-  type ReportItem,
-  type Submission,
+import type {
+  ConnectorInfo,
+  ConnectorLoginSession,
+  EditSuggestion,
+  Lang,
+  LLMProviderId,
+  ReportItem,
+  Submission,
 } from "../lib/types";
 
 export function ProfilePage({ lang }: { lang: Lang }) {
-  const { personaId, setPersonaId, user, refresh, aiSettings, setAiSettings } = useApp();
+  const { user, isModerator, authLoading, setUser, logout, refresh, aiSettings, setAiSettings } = useApp();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") ?? "submissions") as "submissions" | "edits" | "moderation";
+  const rawTab = params.get("tab") ?? "submissions";
+  const tab = (rawTab === "moderation" && !isModerator ? "submissions" : rawTab) as
+    | "submissions"
+    | "edits"
+    | "moderation";
 
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [edits, setEdits] = useState<EditSuggestion[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
+
+  // DPDP deletion confirmation state
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [keepRecipes, setKeepRecipes] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+
+  // Moderator-only AI Connectors state
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [connectorsEnabled, setConnectorsEnabled] = useState(false);
   const [connectorBusy, setConnectorBusy] = useState<string | null>(null);
@@ -52,7 +65,34 @@ export function ProfilePage({ lang }: { lang: Lang }) {
   const [bridgeStatus, setBridgeStatus] = useState<"idle" | "checking" | "ok" | "error">("idle");
   const [bridgeErr, setBridgeErr] = useState<string | null>(null);
 
+  const loadData = useCallback(async () => {
+    if (!user) {
+      setSubmissions([]);
+      setEdits([]);
+      setReports([]);
+      return;
+    }
+    try {
+      const [subs, ed] = await Promise.all([fetchSubmissions(), fetchEdits()]);
+      setSubmissions(Array.isArray(subs) ? subs : []);
+      setEdits(Array.isArray(ed) ? ed : []);
+      if (isModerator) {
+        const mod = await fetchModerationQueue();
+        setReports(Array.isArray(mod?.reports) ? mod.reports : []);
+      } else {
+        setReports([]);
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [user, isModerator]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
   const loadConnectors = useCallback(async () => {
+    if (!isModerator) return [];
     try {
       const res = await fetchConnectors();
       setConnectorsEnabled(res.enabled);
@@ -61,17 +101,17 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     } catch {
       return [];
     }
-  }, []);
+  }, [isModerator]);
 
   useEffect(() => {
-    if (aiSettings.mode === "cli") {
+    if (isModerator && aiSettings.mode === "cli") {
       void loadConnectors();
     }
-  }, [aiSettings.mode, loadConnectors]);
+  }, [isModerator, aiSettings.mode, loadConnectors]);
 
   // Fast 1-CLI poll while a browser sign-in session is active (~200ms vs ~4s for all 6).
   useEffect(() => {
-    if (!loginSession?.started || submittingCode) return;
+    if (!isModerator || !loginSession?.started || submittingCode) return;
     const cid = loginSession.connectorId;
     const timer = setInterval(() => {
       void testConnector(cid)
@@ -92,7 +132,50 @@ export function ProfilePage({ lang }: { lang: Lang }) {
         .catch(() => undefined);
     }, 2500);
     return () => clearInterval(timer);
-  }, [loginSession, submittingCode, setAiSettings]);
+  }, [isModerator, loginSession, submittingCode, setAiSettings]);
+
+  async function handleConsentToggle(field: "consentAnalytics" | "consentPersonalizedAds", value: boolean) {
+    try {
+      const updated = await updateMe({ [field]: value });
+      setUser(updated);
+      setToast("Privacy preference saved.");
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not save preference");
+    }
+  }
+
+  async function handleExport() {
+    try {
+      const data = await exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "phodni-my-data.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      setToast("Downloaded your account data.");
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not export data");
+    }
+  }
+
+  async function handleDeleteAccount() {
+    setDeleting(true);
+    try {
+      await deleteMyAccount(keepRecipes);
+      setUser(null);
+      setDeleteOpen(false);
+      setSubmissions([]);
+      setEdits([]);
+      setReports([]);
+      setToast("Your account has been deleted.");
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not delete account");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function handleConnect(c: ConnectorInfo) {
     setConnectorBusy(c.id);
@@ -177,7 +260,10 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     try {
       const res = await testConnector(c.id);
       setConnectors((prev) => prev.map((x) => (x.id === c.id ? res.connector : x)));
-      setToast(`${res.connector.name}: ${res.connector.authDetail}`);
+      setConnectorNotice((prev) => ({
+        ...prev,
+        [c.id]: { kind: res.connector.authenticated ? "ok" : "error", text: res.connector.authDetail },
+      }));
     } catch (e) {
       setToast(e instanceof Error ? e.message : "Test failed");
     } finally {
@@ -209,28 +295,9 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     }
   }
 
-  const loadData = useCallback(async () => {
-    try {
-      const [subs, ed, mod] = await Promise.all([
-        fetchSubmissions(),
-        fetchEdits(),
-        fetchModerationQueue(),
-      ]);
-      setSubmissions(Array.isArray(subs) ? subs : []);
-      setEdits(Array.isArray(ed) ? ed : []);
-      setReports(Array.isArray(mod?.reports) ? mod.reports : []);
-    } catch {
-      // ignore offline
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
   async function handleModSub(id: string, action: "publish" | "needs_changes" | "reject") {
     try {
-      await moderateSubmission(id, { action, note: noteById[id] ?? "", modName: user.name });
+      await moderateSubmission(id, { action, note: noteById[id] ?? "", modName: user?.displayName ?? "" });
       setToast(`Submission marked: ${action}`);
       await loadData();
       await refresh();
@@ -241,7 +308,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
 
   async function handleResolveEdit(id: string, action: "approve" | "reject") {
     try {
-      await resolveEdit(id, { action, resolverName: user.name, note: noteById[id] ?? "" });
+      await resolveEdit(id, { action, resolverName: user?.displayName ?? "", note: noteById[id] ?? "" });
       setToast(`Edit ${action}d`);
       await loadData();
       await refresh();
@@ -271,8 +338,106 @@ export function ProfilePage({ lang }: { lang: Lang }) {
     }
   }
 
+  const languageCard = (
+    <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
+      <h2 className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+        {t(lang, "language")}
+      </h2>
+      <div className="mt-3 flex gap-2">
+        <Link
+          to="/en/profile"
+          className={`press-tactile flex-1 rounded-full border py-2 text-center text-sm font-semibold transition-colors ${
+            lang === "en" ? "border-ink bg-ink text-paper" : "border-line bg-cream/60 text-ink hover:border-ink"
+          }`}
+        >
+          English
+        </Link>
+        <Link
+          to="/hi/profile"
+          className={`press-tactile flex-1 rounded-full border py-2 text-center text-sm font-semibold transition-colors ${
+            lang === "hi" ? "border-ink bg-ink text-paper" : "border-line bg-cream/60 text-ink hover:border-ink"
+          }`}
+        >
+          हिंदी
+        </Link>
+      </div>
+    </div>
+  );
+
+  const policyCard = (
+    <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
+      <h2 className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+        {t(lang, "policyGroupTitle")}
+      </h2>
+      <ul className="mt-3 space-y-2 text-sm">
+        <li>
+          <Link to={href(lang, "/privacy")} className="text-ink hover:text-chilli">
+            {t(lang, "legalPrivacyLink")}
+          </Link>
+        </li>
+        <li>
+          <Link to={href(lang, "/terms")} className="text-ink hover:text-chilli">
+            {t(lang, "legalTermsLink")}
+          </Link>
+        </li>
+        <li>
+          <Link to={href(lang, "/guidelines")} className="text-ink hover:text-chilli">
+            {t(lang, "legalGuidelinesLink")}
+          </Link>
+        </li>
+      </ul>
+    </div>
+  );
+
+  // Logged-out view: editorial Sign in / Create account screen (no unauthenticated private API calls).
+  if (!authLoading && !user) {
+    return (
+      <div className="pt-6 pb-12">
+        <header className="reveal border-b border-line pb-6">
+          <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
+            Account & Policies
+          </p>
+          <h1 className="mt-2 font-display text-4xl leading-[1.06] tracking-tight text-ink sm:text-5xl">
+            {t(lang, "profileTitle")}
+          </h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+            {t(lang, "loginRequiredSub")}
+          </p>
+        </header>
+
+        {toast && (
+          <div className="mt-5 rounded-xl border border-leaf/30 bg-leaf-soft px-4 py-2.5 text-sm font-medium text-leaf">
+            {toast}
+          </div>
+        )}
+
+        <div className="mt-8 lg:grid lg:grid-cols-12 lg:gap-12">
+          <div className="min-w-0 lg:col-span-6">
+            <div className="rounded-[var(--radius-panel)] border border-line bg-paper p-6 sm:p-8">
+              <AuthPanel lang={lang} />
+            </div>
+          </div>
+          <aside className="mt-6 min-w-0 space-y-5 lg:col-span-5 lg:col-start-8 lg:mt-0">
+            {languageCard}
+            {policyCard}
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
   const pendingSubs = submissions.filter((s) => s.status === "in_review");
   const pendingEdits = edits.filter((e) => e.status === "pending" || e.status === "escalated");
+  const aiModes = isModerator
+    ? ([
+        ["default", "aiModeDefault"],
+        ["byok", "aiModeBYOK"],
+        ["cli", "aiModeCLI"],
+      ] as const)
+    : ([
+        ["default", "aiModeDefault"],
+        ["byok", "aiModeBYOK"],
+      ] as const);
 
   return (
     <div className="pt-6 pb-12">
@@ -284,70 +449,36 @@ export function ProfilePage({ lang }: { lang: Lang }) {
           <h1 className="font-display text-4xl leading-[1.06] tracking-tight text-ink sm:text-5xl">
             {t(lang, "profileTitle")}
           </h1>
-          <span className="text-sm text-ink-soft">
-            Signed in as <strong className="text-ink">{user.name}</strong>
-          </span>
+          {user && (
+            <div className="flex flex-wrap items-center gap-2.5 text-sm text-ink-soft">
+              <span>
+                Signed in as <strong className="text-ink">{user.displayName}</strong>
+              </span>
+              <span className="rounded-full border border-line bg-paper px-2.5 py-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-ink">
+                {user.contributorLevel}
+              </span>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="press-tactile rounded-full border border-line-strong bg-paper px-3.5 py-1 text-xs font-semibold text-chilli hover:border-chilli"
+              >
+                {t(lang, "authSignOut")}
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
       <div className="mt-8 lg:grid lg:grid-cols-12 lg:gap-12">
         <aside className="reveal reveal-delay-1 min-w-0 space-y-5 lg:col-span-5">
-          <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
-            <h2 className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
-              {t(lang, "language")}
-            </h2>
-            <div className="mt-3 flex gap-2">
-              <Link
-                to="/en/profile"
-                className={`press-tactile flex-1 rounded-full border py-2 text-center text-sm font-semibold transition-colors ${
-                  lang === "en" ? "border-ink bg-ink text-paper" : "border-line bg-cream/60 text-ink hover:border-ink"
-                }`}
-              >
-                English
-              </Link>
-              <Link
-                to="/hi/profile"
-                className={`press-tactile flex-1 rounded-full border py-2 text-center text-sm font-semibold transition-colors ${
-                  lang === "hi" ? "border-ink bg-ink text-paper" : "border-line bg-cream/60 text-ink hover:border-ink"
-                }`}
-              >
-                हिंदी
-              </Link>
-            </div>
-          </div>
+          {languageCard}
 
-          <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
-            <h2 className="font-display text-xl text-ink">{t(lang, "demoAccount")}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t(lang, "demoAccountSub")}</p>
-            <div className="mt-3.5 flex flex-wrap gap-2">
-              {(["guest", "meena", "dhawal"] as PersonaId[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setPersonaId(id)}
-                  className={`press-tactile rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors ${
-                    personaId === id
-                      ? "border-chilli bg-chilli text-paper"
-                      : "border-line bg-cream/60 text-ink hover:border-ink"
-                  }`}
-                >
-                  {PERSONAS[id].name}
-                </button>
-              ))}
-            </div>
-          </div>
-
+          {/* AI Import Engine */}
           <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
             <h2 className="font-display text-xl text-ink">{t(lang, "aiSettingsTitle")}</h2>
             <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t(lang, "aiSettingsSub")}</p>
             <div className="mt-4 flex gap-1 rounded-full border border-line bg-cream p-1 text-xs font-semibold">
-              {(
-                [
-                  ["default", "aiModeDefault"],
-                  ["byok", "aiModeBYOK"],
-                  ["cli", "aiModeCLI"],
-                ] as const
-              ).map(([m, labelKey]) => (
+              {aiModes.map(([m, labelKey]) => (
                 <button
                   key={m}
                   type="button"
@@ -413,7 +544,7 @@ export function ProfilePage({ lang }: { lang: Lang }) {
               </div>
             )}
 
-            {aiSettings.mode === "cli" && (
+            {isModerator && aiSettings.mode === "cli" && (
               <div className="mt-4 space-y-4 text-sm">
                 <div>
                   <p className="text-xs leading-relaxed text-ink-soft">{t(lang, "connectorsSub")}</p>
@@ -655,6 +786,86 @@ export function ProfilePage({ lang }: { lang: Lang }) {
               </div>
             )}
           </div>
+
+          {/* DPDP Act 2023 Privacy & Data Controls */}
+          {user && (
+            <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
+              <h2 className="font-display text-xl text-ink">{t(lang, "privacyTitle")}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t(lang, "privacySub")}</p>
+              <div className="mt-4 space-y-2.5 text-xs text-ink">
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={user.consentAnalytics}
+                    onChange={(e) => void handleConsentToggle("consentAnalytics", e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-leaf"
+                  />
+                  <span>{t(lang, "authConsentAnalytics")}</span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={user.consentPersonalizedAds}
+                    onChange={(e) => void handleConsentToggle("consentPersonalizedAds", e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-leaf"
+                  />
+                  <span>{t(lang, "authConsentAds")}</span>
+                </label>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+                <button
+                  type="button"
+                  onClick={() => void handleExport()}
+                  className="press-tactile h-9 rounded-full border border-line-strong bg-paper px-4 text-xs font-semibold text-ink hover:border-ink"
+                >
+                  {t(lang, "exportMyData")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteOpen((v) => !v)}
+                  className="press-tactile h-9 rounded-full border border-chilli/40 px-4 text-xs font-semibold text-chilli hover:border-chilli"
+                >
+                  {t(lang, "deleteAccount")}
+                </button>
+              </div>
+
+              {deleteOpen && (
+                <div className="mt-3 space-y-2.5 rounded-xl border border-chilli/40 bg-chilli-soft p-3.5 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="delMode"
+                      checked={keepRecipes}
+                      onChange={() => setKeepRecipes(true)}
+                      className="accent-chilli"
+                    />
+                    <span>{t(lang, "deleteKeepRecipes")}</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="delMode"
+                      checked={!keepRecipes}
+                      onChange={() => setKeepRecipes(false)}
+                      className="accent-chilli"
+                    />
+                    <span>{t(lang, "deleteRemoveRecipes")}</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => void handleDeleteAccount()}
+                    className="press-tactile h-9 rounded-full bg-chilli px-4 text-xs font-semibold text-paper disabled:opacity-60"
+                  >
+                    {deleting ? "..." : t(lang, "deleteAccount")}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {policyCard}
         </aside>
 
         <section className="reveal reveal-delay-2 mt-8 min-w-0 lg:col-span-7 lg:mt-0">
@@ -674,11 +885,16 @@ export function ProfilePage({ lang }: { lang: Lang }) {
 
           <div className="flex gap-6 overflow-x-auto border-b border-line text-sm font-semibold">
             {(
-              [
-                ["submissions", "tabSubmissions", submissions.length],
-                ["edits", "tabEdits", edits.length],
-                ["moderation", "tabModeration", pendingSubs.length + reports.length],
-              ] as const
+              isModerator
+                ? ([
+                    ["submissions", "tabSubmissions", submissions.length],
+                    ["edits", "tabEdits", edits.length],
+                    ["moderation", "tabModeration", pendingSubs.length + reports.length],
+                  ] as const)
+                : ([
+                    ["submissions", "tabSubmissions", submissions.length],
+                    ["edits", "tabEdits", edits.length],
+                  ] as const)
             ).map(([key, labelKey, count]) => {
               const active = tab === key;
               return (
@@ -758,88 +974,92 @@ export function ProfilePage({ lang }: { lang: Lang }) {
                   {t(lang, "noEdits")}
                 </p>
               ) : (
-                edits.map((ed) => (
-                  <div key={ed.id} className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-display text-xl text-ink">{tx(lang, ed.recipeTitle)}</p>
-                        <p className="mt-0.5 text-xs text-ink-soft">
-                          Proposed by {ed.proposerName} · Owner: {ed.ownerName}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] ${
-                          ed.status === "approved"
-                            ? "bg-leaf-soft text-leaf"
-                            : ed.status === "escalated"
-                              ? "bg-chilli-soft text-chilli"
-                              : ed.status === "pending"
-                                ? "bg-turmeric-soft text-ink"
-                                : "bg-cream-deep text-ink-soft"
-                        }`}
-                      >
-                        {ed.status}
-                      </span>
-                    </div>
-                    <p className="mt-2.5 text-sm leading-relaxed text-ink">{ed.reason}</p>
-                    <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-                      <div className="rounded-xl border border-line bg-cream/60 p-3.5">
-                        <p className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
-                          {t(lang, "beforeLabel")}
-                        </p>
-                        <p className="font-mono-num mt-1.5 font-semibold text-ink">
-                          Servings: {ed.before.baseServings}
-                        </p>
-                        <p className="mt-1.5 line-clamp-4 leading-relaxed text-ink-soft">
-                          {ed.before.steps[0]?.text[lang]}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-leaf/30 bg-leaf-soft p-3.5">
-                        <p className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-leaf">
-                          {t(lang, "afterLabel")}
-                        </p>
-                        <p className="font-mono-num mt-1.5 font-semibold text-ink">
-                          Servings: {ed.after.baseServings}
-                        </p>
-                        <p className="mt-1.5 line-clamp-4 leading-relaxed text-ink">
-                          {ed.after.steps[0]?.text[lang]}
-                        </p>
-                      </div>
-                    </div>
-                    {(ed.status === "pending" || ed.status === "escalated") && (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleResolveEdit(ed.id, "approve")}
-                          className="press-tactile h-9 rounded-full bg-leaf px-4 text-xs font-semibold text-paper"
+                edits.map((ed) => {
+                  const canDecide =
+                    isModerator || (user && ed.ownerName.toLowerCase() === user.displayName.toLowerCase());
+                  return (
+                    <div key={ed.id} className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-display text-xl text-ink">{tx(lang, ed.recipeTitle)}</p>
+                          <p className="mt-0.5 text-xs text-ink-soft">
+                            Proposed by {ed.proposerName} · Owner: {ed.ownerName}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] ${
+                            ed.status === "approved"
+                              ? "bg-leaf-soft text-leaf"
+                              : ed.status === "escalated"
+                                ? "bg-chilli-soft text-chilli"
+                                : ed.status === "pending"
+                                  ? "bg-turmeric-soft text-ink"
+                                  : "bg-cream-deep text-ink-soft"
+                          }`}
                         >
-                          {t(lang, "approve")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleResolveEdit(ed.id, "reject")}
-                          className="press-tactile h-9 rounded-full border border-line bg-cream/60 px-4 text-xs font-semibold text-ink hover:border-ink"
-                        >
-                          {t(lang, "reject")}
-                        </button>
-                        {ed.status === "pending" && (
+                          {ed.status}
+                        </span>
+                      </div>
+                      <p className="mt-2.5 text-sm leading-relaxed text-ink">{ed.reason}</p>
+                      <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+                        <div className="rounded-xl border border-line bg-cream/60 p-3.5">
+                          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                            {t(lang, "beforeLabel")}
+                          </p>
+                          <p className="font-mono-num mt-1.5 font-semibold text-ink">
+                            Servings: {ed.before.baseServings}
+                          </p>
+                          <p className="mt-1.5 line-clamp-4 leading-relaxed text-ink-soft">
+                            {ed.before.steps[0]?.text[lang]}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-leaf/30 bg-leaf-soft p-3.5">
+                          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-leaf">
+                            {t(lang, "afterLabel")}
+                          </p>
+                          <p className="font-mono-num mt-1.5 font-semibold text-ink">
+                            Servings: {ed.after.baseServings}
+                          </p>
+                          <p className="mt-1.5 line-clamp-4 leading-relaxed text-ink">
+                            {ed.after.steps[0]?.text[lang]}
+                          </p>
+                        </div>
+                      </div>
+                      {canDecide && (ed.status === "pending" || ed.status === "escalated") && (
+                        <div className="mt-4 flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() => void handleExpire(ed.id)}
-                            className="press-tactile h-9 rounded-full border border-turmeric/40 bg-turmeric-soft px-4 text-xs font-semibold text-ink"
+                            onClick={() => void handleResolveEdit(ed.id, "approve")}
+                            className="press-tactile h-9 rounded-full bg-leaf px-4 text-xs font-semibold text-paper"
                           >
-                            {t(lang, "simulate14Days")}
+                            {t(lang, "approve")}
                           </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))
+                          <button
+                            type="button"
+                            onClick={() => void handleResolveEdit(ed.id, "reject")}
+                            className="press-tactile h-9 rounded-full border border-line bg-cream/60 px-4 text-xs font-semibold text-ink hover:border-ink"
+                          >
+                            {t(lang, "reject")}
+                          </button>
+                          {isModerator && ed.status === "pending" && (
+                            <button
+                              type="button"
+                              onClick={() => void handleExpire(ed.id)}
+                              className="press-tactile h-9 rounded-full border border-turmeric/40 bg-turmeric-soft px-4 text-xs font-semibold text-ink"
+                            >
+                              {t(lang, "simulate14Days")}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           )}
 
-          {tab === "moderation" && (
+          {isModerator && tab === "moderation" && (
             <div className="mt-5 space-y-6">
               <section>
                 <h3 className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
@@ -855,12 +1075,12 @@ export function ProfilePage({ lang }: { lang: Lang }) {
                       <div key={sub.id} className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
                         <p className="font-display text-xl text-ink">{tx(lang, sub.recipe.title)}</p>
                         <p className="mt-0.5 text-xs text-ink-soft">by {sub.authorName}</p>
-                        {sub.safetyWarnings.length > 0 && (
+                        {sub.safetyWarnings?.length > 0 && (
                           <p className="mt-2.5 rounded-lg bg-chilli-soft px-3 py-1.5 text-xs font-semibold text-chilli">
                             {sub.safetyWarnings.length} safety flag(s)
                           </p>
                         )}
-                        {sub.duplicates.length > 0 && (
+                        {sub.duplicates?.length > 0 && (
                           <p className="mt-1.5 rounded-lg bg-turmeric-soft px-3 py-1.5 text-xs font-semibold text-ink">
                             Duplicate match: {tx(lang, sub.duplicates[0].title)}
                           </p>

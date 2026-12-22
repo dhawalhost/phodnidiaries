@@ -1166,9 +1166,10 @@ func (s *PostgresStore) SaveImportJob(job model.ImportJob) {
 	warnRaw, _ := json.Marshal(nonNil(job.SafetyWarnings))
 	dupRaw, _ := json.Marshal(nonNil(job.Duplicates))
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO imports (id, source_type, stage, stage_message_en, stage_message_hi, ai_output, nutrition_json, diet_json, flags, safety_warnings, duplicates, model_used, cost_usd, note, error_text, created_at, completed_at)
-		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16, $17)
+		INSERT INTO imports (id, user_ref, source_type, stage, stage_message_en, stage_message_hi, ai_output, nutrition_json, diet_json, flags, safety_warnings, duplicates, model_used, cost_usd, note, error_text, created_at, completed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb, $13, $14, $15, $16, $17, $18)
 		ON CONFLICT (id) DO UPDATE SET
+			user_ref = COALESCE(NULLIF(EXCLUDED.user_ref, ''), imports.user_ref),
 			stage = EXCLUDED.stage,
 			stage_message_en = EXCLUDED.stage_message_en,
 			stage_message_hi = EXCLUDED.stage_message_hi,
@@ -1183,7 +1184,7 @@ func (s *PostgresStore) SaveImportJob(job model.ImportJob) {
 			note = EXCLUDED.note,
 			error_text = EXCLUDED.error_text,
 			completed_at = EXCLUDED.completed_at
-	`, job.ID, job.SourceType, job.Stage, job.StageMessage.EN, job.StageMessage.HI,
+	`, job.ID, job.UserID, job.SourceType, job.Stage, job.StageMessage.EN, job.StageMessage.HI,
 		nullableJSON(outRaw), nullableJSON(nutRaw), nullableJSON(dietRaw),
 		string(flagRaw), string(warnRaw), string(dupRaw),
 		job.ModelUsed, job.CostUSD, job.Note, job.Error, job.CreatedAt, job.CompletedAt); err != nil {
@@ -1204,13 +1205,13 @@ func (s *PostgresStore) GetImportJob(id string) (model.ImportJob, bool) {
 	var job model.ImportJob
 	var outRaw, nutRaw, dietRaw, flagRaw, warnRaw, dupRaw []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, source_type, stage, stage_message_en, stage_message_hi,
+		SELECT id, COALESCE(user_ref, ''), source_type, stage, stage_message_en, stage_message_hi,
 		       ai_output, nutrition_json, diet_json, flags, safety_warnings, duplicates,
 		       COALESCE(model_used, ''), cost_usd::double precision, COALESCE(note, ''), COALESCE(error_text, ''),
 		       created_at, completed_at
 		FROM imports WHERE id = $1
 	`, id).Scan(
-		&job.ID, &job.SourceType, &job.Stage, &job.StageMessage.EN, &job.StageMessage.HI,
+		&job.ID, &job.UserID, &job.SourceType, &job.Stage, &job.StageMessage.EN, &job.StageMessage.HI,
 		&outRaw, &nutRaw, &dietRaw, &flagRaw, &warnRaw, &dupRaw,
 		&job.ModelUsed, &job.CostUSD, &job.Note, &job.Error, &job.CreatedAt, &job.CompletedAt,
 	)

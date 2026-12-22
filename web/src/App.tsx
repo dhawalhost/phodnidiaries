@@ -11,6 +11,7 @@ import type { Lang } from "./lib/types";
 import { AddPage } from "./pages/AddPage";
 import { CookPage } from "./pages/CookPage";
 import { HomePage } from "./pages/HomePage";
+import { LegalPage } from "./pages/LegalPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RecipePage } from "./pages/RecipePage";
 import { SavedPage } from "./pages/SavedPage";
@@ -36,6 +37,14 @@ function EditorialFooter({ lang }: { lang: Lang }) {
               <li><Link to={href(lang)} className="hover:text-chilli">{t(lang, "navHome")}</Link></li>
               <li><Link to={href(lang, "/search")} className="hover:text-chilli">{t(lang, "navSearch")}</Link></li>
               <li><Link to={href(lang, "/add")} className="hover:text-chilli">{t(lang, "addTitle")}</Link></li>
+            </ul>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink">{t(lang, "policyGroupTitle")}</p>
+            <ul className="space-y-1.5">
+              <li><Link to={href(lang, "/privacy")} className="hover:text-chilli">{t(lang, "legalPrivacyLink")}</Link></li>
+              <li><Link to={href(lang, "/terms")} className="hover:text-chilli">{t(lang, "legalTermsLink")}</Link></li>
+              <li><Link to={href(lang, "/guidelines")} className="hover:text-chilli">{t(lang, "legalGuidelinesLink")}</Link></li>
             </ul>
           </div>
           <div className="space-y-2">
@@ -93,6 +102,9 @@ export function App() {
           <Route path="/:lang/add" element={<Shell>{(lang) => <AddPage lang={lang} />}</Shell>} />
           <Route path="/:lang/saved" element={<Shell>{(lang) => <SavedPage lang={lang} />}</Shell>} />
           <Route path="/:lang/profile" element={<Shell>{(lang) => <ProfilePage lang={lang} />}</Shell>} />
+          <Route path="/:lang/privacy" element={<Shell>{(lang) => <LegalPage lang={lang} kind="privacy" />}</Shell>} />
+          <Route path="/:lang/terms" element={<Shell>{(lang) => <LegalPage lang={lang} kind="terms" />}</Shell>} />
+          <Route path="/:lang/guidelines" element={<Shell>{(lang) => <LegalPage lang={lang} kind="guidelines" />}</Shell>} />
           <Route path="/:lang/recipe/:slug" element={<Shell>{(lang) => <RecipePage lang={lang} />}</Shell>} />
           <Route
             path="/:lang/recipe/:slug/cook"

@@ -42,6 +42,7 @@ type Request struct {
 	SampleKey    string       `json:"sampleKey"`
 	Lang         string       `json:"lang"`
 	AuthorName   string       `json:"authorName"`
+	UserID       string       `json:"-"`
 	LLM          *LLMOverride `json:"-"`
 }
 
@@ -136,6 +137,7 @@ func (p *Pipeline) Start(req Request) model.ImportJob {
 
 	job := model.ImportJob{
 		ID:         newJobID(),
+		UserID:     req.UserID,
 		SourceType: req.SourceType,
 		Stage:      "reading",
 		StageMessage: model.T{

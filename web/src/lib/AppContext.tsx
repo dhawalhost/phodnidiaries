@@ -1,20 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { fetchBootstrap } from "./api";
+import { fetchBootstrap, fetchMe, logoutUser } from "./api";
 import { DEFAULT_DAILY_REF, DEFAULT_ML_PER } from "./recipe-math";
-import { DEFAULT_AI_SETTINGS, DEFAULT_USER, KEYS, useLocalStore } from "./local-store";
+import { DEFAULT_AI_SETTINGS, KEYS, useLocalStore } from "./local-store";
 import type {
+  AuthUser,
   EnrichedRecipe,
   GlossaryTerm,
   Ingredient,
   Nutrients,
-  PersonaId,
   UserAISettings,
-  UserPersona,
 } from "./types";
-import { PERSONAS } from "./types";
 
 type AppCtx = {
   loading: boolean;
+  authLoading: boolean;
   error: string | null;
   recipes: EnrichedRecipe[];
   ingredients: Ingredient[];
@@ -31,19 +30,24 @@ type AppCtx = {
   aiSettings: UserAISettings;
   setAiSettings: (next: UserAISettings | ((prev: UserAISettings) => UserAISettings)) => void;
   refresh: () => Promise<void>;
-  personaId: PersonaId;
-  user: UserPersona;
-  setPersonaId: (id: PersonaId) => void;
+  user: AuthUser | null;
+  isLoggedIn: boolean;
+  isModerator: boolean;
+  setUser: (u: AuthUser | null) => void;
+  refreshAuth: () => Promise<void>;
+  logout: () => Promise<void>;
   authOpen: boolean;
+  openAuth: () => void;
   requireAuth: (onSuccess?: () => void) => boolean;
   closeAuth: () => void;
-  completeAuth: (id: PersonaId) => void;
+  completeAuth: (u: AuthUser) => void;
 };
 
 const AppContext = createContext<AppCtx | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<EnrichedRecipe[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -56,7 +60,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [localCliEnabled, setLocalCliEnabled] = useState(false);
   const [availableClis, setAvailableClis] = useState<string[]>([]);
 
-  const [personaId, setPersonaId] = useLocalStore<PersonaId>(KEYS.user, DEFAULT_USER);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [aiSettings, setAiSettings] = useLocalStore<UserAISettings>(KEYS.aiSettings, DEFAULT_AI_SETTINGS);
   const [authOpen, setAuthOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -82,9 +86,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshAuth = useCallback(async () => {
+    try {
+      const me = await fetchMe();
+      setUser(me);
+    } catch {
+      setUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+    void refreshAuth();
+  }, [refresh, refreshAuth]);
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutUser();
+    } finally {
+      setUser(null);
+    }
+  }, []);
 
   const ingMap = useMemo(
     () => Object.fromEntries(ingredients.map((i) => [i.id, i])),
@@ -95,14 +119,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [glossary],
   );
 
+  const openAuth = useCallback(() => {
+    setAuthOpen(true);
+  }, []);
+
   const requireAuth = useCallback(
     (onSuccess?: () => void) => {
-      if (personaId !== "guest") return true;
+      if (user) return true;
       setPendingAction(() => onSuccess ?? null);
       setAuthOpen(true);
       return false;
     },
-    [personaId],
+    [user],
   );
 
   const closeAuth = useCallback(() => {
@@ -111,8 +139,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const completeAuth = useCallback(
-    (id: PersonaId) => {
-      setPersonaId(id);
+    (u: AuthUser) => {
+      setUser(u);
       setAuthOpen(false);
       if (pendingAction) {
         const fn = pendingAction;
@@ -120,11 +148,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setTimeout(fn, 0);
       }
     },
-    [pendingAction, setPersonaId],
+    [pendingAction],
   );
 
   const value: AppCtx = {
     loading,
+    authLoading,
     error,
     recipes,
     ingredients,
@@ -141,10 +170,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     aiSettings,
     setAiSettings,
     refresh,
-    personaId,
-    user: PERSONAS[personaId] ?? PERSONAS.guest,
-    setPersonaId,
+    user,
+    isLoggedIn: Boolean(user),
+    isModerator: user?.contributorLevel === "moderator",
+    setUser,
+    refreshAuth,
+    logout,
     authOpen,
+    openAuth,
     requireAuth,
     closeAuth,
     completeAuth,

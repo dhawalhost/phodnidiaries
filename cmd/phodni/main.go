@@ -50,6 +50,19 @@ func main() {
 		return
 	}
 
+	// CLI subcommand: `./bin/phodni promote <email> <new|contributor|trusted|moderator>`
+	if len(os.Args) > 1 && os.Args[1] == "promote" {
+		if len(os.Args) != 4 {
+			log.Fatal("usage: phodni promote <email> <new|contributor|trusted|moderator>")
+		}
+		u, err := pgStore.PromoteUser(os.Args[2], os.Args[3])
+		if err != nil {
+			log.Fatalf("promote failed: %v", err)
+		}
+		log.Printf("Updated %s (%s) -> contributorLevel=%s", u.DisplayName, u.Email, u.ContributorLevel)
+		return
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

@@ -8,9 +8,11 @@ import (
 	"io/fs"
 	"math"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dhawalhost/phodnidiaries/internal/connectors"
 	"github.com/dhawalhost/phodnidiaries/internal/importer"
@@ -22,29 +24,43 @@ import (
 
 // Server wires HTTP API endpoints, SSR SEO injection, and embedded SPA assets.
 type Server struct {
-	store      store.Repository
-	pipeline   *importer.Pipeline
-	connectors *connectors.Manager
-	distFS     fs.FS
-	mux        *http.ServeMux
+	store            store.Repository
+	pipeline         *importer.Pipeline
+	connectors       *connectors.Manager
+	distFS           fs.FS
+	mux              *http.ServeMux
+	handler          http.Handler
+	authLimiter      *rateLimiter
+	adminEmail       string
+	dailyImportLimit int
 }
 
 // New creates a new HTTP server handler.
 func New(s store.Repository, p *importer.Pipeline, distFS fs.FS) *Server {
 	cliEnabled, _ := p.LocalCLIStatus()
+	limit := 20
+	if raw := strings.TrimSpace(os.Getenv("DAILY_IMPORT_LIMIT")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+		}
+	}
 	srv := &Server{
-		store:      s,
-		pipeline:   p,
-		connectors: connectors.New(cliEnabled),
-		distFS:     distFS,
-		mux:        http.NewServeMux(),
+		store:            s,
+		pipeline:         p,
+		connectors:       connectors.New(cliEnabled),
+		distFS:           distFS,
+		mux:              http.NewServeMux(),
+		authLimiter:      newRateLimiter(20, 15*time.Minute),
+		adminEmail:       strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
+		dailyImportLimit: limit,
 	}
 	srv.routes()
+	srv.handler = srv.securityMiddleware(srv.mux)
 	return srv
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mux.ServeHTTP(w, r)
+	s.handler.ServeHTTP(w, r)
 }
 
 func (s *Server) routes() {
@@ -54,6 +70,15 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/recipes/{slug}", s.handleGetRecipe)
 	s.mux.HandleFunc("GET /api/search", s.handleSearch)
 	s.mux.HandleFunc("GET /api/suggestions", s.handleSuggestions)
+
+	// Authentication & DPDP Act 2023 self-serve account controls
+	s.mux.HandleFunc("POST /api/auth/register", s.handleRegister)
+	s.mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	s.mux.HandleFunc("GET /api/auth/me", s.handleMe)
+	s.mux.HandleFunc("PATCH /api/auth/me", s.handleUpdateMe)
+	s.mux.HandleFunc("GET /api/auth/export", s.handleExportMe)
+	s.mux.HandleFunc("DELETE /api/auth/me", s.handleDeleteMe)
 
 	s.mux.HandleFunc("POST /api/imports", s.handleStartImport)
 	s.mux.HandleFunc("GET /api/imports/{id}", s.handleGetImport)
@@ -112,6 +137,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	list := s.connectors.List(r.Context())
 	if list == nil {
 		list = []connectors.ConnectorInfo{}
@@ -123,6 +151,9 @@ func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConnectConnector(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	id := r.PathValue("id")
 	session, err := s.connectors.StartLogin(id)
 	if err != nil {
@@ -141,6 +172,9 @@ func (s *Server) handleConnectConnector(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	id := r.PathValue("id")
 	var req struct {
 		Code string `json:"code"`
@@ -179,6 +213,9 @@ func (s *Server) handleSubmitConnectorCode(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleDisconnectConnector(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	id := r.PathValue("id")
 	if err := s.connectors.Disconnect(r.Context(), id); err != nil {
 		if errors.Is(err, connectors.ErrDisabled) {
@@ -197,6 +234,9 @@ func (s *Server) handleDisconnectConnector(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleTestConnector(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	id := r.PathValue("id")
 	info, err := s.connectors.Test(r.Context(), id)
 	if err != nil {
@@ -303,12 +343,26 @@ func (s *Server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if !u.IsModerator() && s.store.CountUserImportsToday(u.ID) >= s.dailyImportLimit {
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("daily AI import limit reached (%d/day) — try again tomorrow", s.dailyImportLimit))
+		return
+	}
 	var req importer.Request
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	req.UserID = u.ID
+	req.AuthorName = u.DisplayName
 	if mode := strings.TrimSpace(r.Header.Get("X-LLM-Mode")); mode != "" {
+		if mode == "cli" && !u.IsModerator() {
+			writeError(w, http.StatusForbidden, "local CLI connectors require moderator access")
+			return
+		}
 		req.LLM = &importer.LLMOverride{
 			Mode:     mode,
 			Provider: strings.TrimSpace(r.Header.Get("X-LLM-Provider")),
@@ -323,24 +377,49 @@ func (s *Server) handleStartImport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetImport(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	job, ok := s.store.GetImportJob(id)
+	u, ok := s.requireAuth(w, r)
 	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	job, found := s.store.GetImportJob(id)
+	if !found {
 		writeError(w, http.StatusNotFound, "import job not found")
+		return
+	}
+	if job.UserID != "" && job.UserID != u.ID && !u.IsModerator() {
+		writeError(w, http.StatusForbidden, "you do not have access to this import job")
 		return
 	}
 	writeJSON(w, http.StatusOK, job)
 }
 
-func (s *Server) handleListSubmissions(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.ListSubmissions())
+func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	all := s.store.ListSubmissions()
+	if u.IsModerator() {
+		writeJSON(w, http.StatusOK, all)
+		return
+	}
+	own := []model.Submission{}
+	for _, sub := range all {
+		if sub.AuthorID == u.ID {
+			own = append(own, sub)
+		}
+	}
+	writeJSON(w, http.StatusOK, own)
 }
 
 func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
 	var req struct {
 		Recipe         model.Recipe           `json:"recipe"`
-		AuthorID       string                 `json:"authorId"`
-		AuthorName     string                 `json:"authorName"`
 		SafetyWarnings []model.SafetyWarning  `json:"safetyWarnings"`
 		Duplicates     []model.DuplicateMatch `json:"duplicates"`
 		Flags          []model.ImportFlag     `json:"flags"`
@@ -353,10 +432,11 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "recipe title is required")
 		return
 	}
+	req.Recipe.Author = u.DisplayName
 	sub := s.store.CreateSubmission(model.Submission{
 		Recipe:         req.Recipe,
-		AuthorID:       req.AuthorID,
-		AuthorName:     req.AuthorName,
+		AuthorID:       u.ID,
+		AuthorName:     u.DisplayName,
 		Status:         "in_review",
 		SafetyWarnings: req.SafetyWarnings,
 		Duplicates:     req.Duplicates,
@@ -366,18 +446,20 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleRateRecipe(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
 	slug := r.PathValue("slug")
 	var req struct {
-		UserID   string `json:"userId"`
-		UserName string `json:"userName"`
-		Stars    int    `json:"stars"`
-		Note     string `json:"note"`
+		Stars int    `json:"stars"`
+		Note  string `json:"note"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid rating body")
 		return
 	}
-	updated, err := s.store.AddRating(slug, req.UserID, req.UserName, req.Stars, req.Note)
+	updated, err := s.store.AddRating(slug, u.ID, u.DisplayName, req.Stars, req.Note)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "recipe not found")
@@ -392,17 +474,34 @@ func (s *Server) handleRateRecipe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleListEdits(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.ListEditSuggestions())
+func (s *Server) handleListEdits(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	all := s.store.ListEditSuggestions()
+	if u.IsModerator() {
+		writeJSON(w, http.StatusOK, all)
+		return
+	}
+	visible := []model.EditSuggestion{}
+	for _, ed := range all {
+		if ed.ProposerID == u.ID || strings.EqualFold(ed.OwnerName, u.DisplayName) {
+			visible = append(visible, ed)
+		}
+	}
+	writeJSON(w, http.StatusOK, visible)
 }
 
 func (s *Server) handleCreateEdit(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
 	slug := r.PathValue("slug")
 	var req struct {
-		ProposerID   string             `json:"proposerId"`
-		ProposerName string             `json:"proposerName"`
-		Reason       string             `json:"reason"`
-		After        model.EditSnapshot `json:"after"`
+		Reason string             `json:"reason"`
+		After  model.EditSnapshot `json:"after"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid edit suggestion body")
@@ -412,7 +511,7 @@ func (s *Server) handleCreateEdit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "reason is required")
 		return
 	}
-	edit, err := s.store.CreateEditSuggestion(slug, req.ProposerID, req.ProposerName, req.Reason, req.After)
+	edit, err := s.store.CreateEditSuggestion(slug, u.ID, u.DisplayName, req.Reason, req.After)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "recipe not found")
@@ -425,17 +524,36 @@ func (s *Server) handleCreateEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleResolveEdit(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
 	id := r.PathValue("id")
+	var target *model.EditSuggestion
+	for _, ed := range s.store.ListEditSuggestions() {
+		if ed.ID == id {
+			c := ed
+			target = &c
+			break
+		}
+	}
+	if target == nil {
+		writeError(w, http.StatusNotFound, "edit suggestion not found")
+		return
+	}
+	if !u.IsModerator() && !strings.EqualFold(target.OwnerName, u.DisplayName) {
+		writeError(w, http.StatusForbidden, "only the recipe owner or a moderator can decide on this edit")
+		return
+	}
 	var req struct {
-		Action       string `json:"action"` // approve | reject
-		ResolverName string `json:"resolverName"`
-		Note         string `json:"note"`
+		Action string `json:"action"` // approve | reject
+		Note   string `json:"note"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid resolve body")
 		return
 	}
-	edit, err := s.store.ResolveEditSuggestion(id, req.Action, req.ResolverName, req.Note)
+	edit, err := s.store.ResolveEditSuggestion(id, req.Action, u.DisplayName, req.Note)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "edit suggestion not found")
@@ -448,6 +566,9 @@ func (s *Server) handleResolveEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExpireEdit(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	id := r.PathValue("id")
 	edit, err := s.store.SimulateExpireEdit(id)
 	if err != nil {
@@ -457,17 +578,22 @@ func (s *Server) handleExpireEdit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, edit)
 }
 
-func (s *Server) handleListReports(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleListReports(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	writeJSON(w, http.StatusOK, s.store.ListReports())
 }
 
 func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
 	slug := r.PathValue("slug")
 	var req struct {
-		ReporterID   string `json:"reporterId"`
-		ReporterName string `json:"reporterName"`
-		Reason       string `json:"reason"`
-		Details      string `json:"details"`
+		Reason  string `json:"reason"`
+		Details string `json:"details"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid report body")
@@ -477,10 +603,7 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "reason is required")
 		return
 	}
-	if req.ReporterID == "" {
-		req.ReporterID = "anon"
-	}
-	rep, autoHidden, err := s.store.CreateReport(slug, req.ReporterID, req.ReporterName, req.Reason, req.Details)
+	rep, autoHidden, err := s.store.CreateReport(slug, u.ID, u.DisplayName, req.Reason, req.Details)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "recipe not found")
@@ -496,6 +619,9 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	id := r.PathValue("id")
 	var req struct {
 		Action string `json:"action"` // dismiss | hide
@@ -516,7 +642,10 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rep)
 }
 
-func (s *Server) handleModerationQueue(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleModerationQueue(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireModerator(w, r); !ok {
+		return
+	}
 	pendingSubs := []model.Submission{}
 	for _, sub := range s.store.ListSubmissions() {
 		if sub.Status == "in_review" {
@@ -544,20 +673,20 @@ func (s *Server) handleModerationQueue(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleModerateSubmission(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireModerator(w, r)
+	if !ok {
+		return
+	}
 	id := r.PathValue("id")
 	var req struct {
-		Action  string `json:"action"` // publish | needs_changes | reject
-		Note    string `json:"note"`
-		ModName string `json:"modName"`
+		Action string `json:"action"` // publish | needs_changes | reject
+		Note   string `json:"note"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid moderation body")
 		return
 	}
-	if req.ModName == "" {
-		req.ModName = "Moderator"
-	}
-	sub, err := s.store.ModerateSubmission(id, req.Action, req.Note, req.ModName)
+	sub, err := s.store.ModerateSubmission(id, req.Action, req.Note, u.DisplayName)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "submission not found")

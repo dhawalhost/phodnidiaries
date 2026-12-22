@@ -19,6 +19,9 @@ import (
 // ErrNotFound is returned when a requested entity does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrEmailExists is returned when registering with an email already in use.
+var ErrEmailExists = errors.New("an account with this email already exists")
+
 func newID(prefix string) string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
@@ -75,6 +78,14 @@ type MemoryStore struct {
 	ratings     []model.RatingEntry
 	imports     map[string]model.ImportJob
 	urlCache    map[string]string
+	users       map[string]model.User
+	creds       map[string]string // userID -> passwordHash
+	sessions    map[string]memSession
+}
+
+type memSession struct {
+	userID    string
+	expiresAt time.Time
 }
 
 // NewMemory creates an in-memory Repository preloaded with the given test fixtures.
@@ -89,6 +100,9 @@ func NewMemory(ingredients []model.Ingredient, glossary []model.GlossaryTerm, re
 		reports:     make(map[string]model.Report),
 		imports:     make(map[string]model.ImportJob),
 		urlCache:    make(map[string]string),
+		users:       make(map[string]model.User),
+		creds:       make(map[string]string),
+		sessions:    make(map[string]memSession),
 	}
 	for _, ing := range ingredients {
 		s.ingMap[ing.ID] = ing

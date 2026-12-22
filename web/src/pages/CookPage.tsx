@@ -187,7 +187,12 @@ export function CookPage({ lang }: { lang: Lang }) {
     if (!requireAuth()) return;
     setRatings((prev) => ({ ...prev, [recipe.slug]: stars }));
     try {
-      await rateRecipe(recipe.slug, { userId: user.id, userName: user.name, stars, note });
+      await rateRecipe(recipe.slug, {
+        userId: user?.id ?? "",
+        userName: user?.displayName ?? "",
+        stars,
+        note,
+      });
       setRatedOk(true);
       await refresh();
     } catch {

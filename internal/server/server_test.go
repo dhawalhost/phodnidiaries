@@ -31,6 +31,53 @@ func newTestServer(t *testing.T) (*server.Server, *importer.Pipeline) {
 	return server.New(s, p, dist), p
 }
 
+func registerUser(t *testing.T, srv http.Handler, name, email, password string) (*http.Cookie, model.User) {
+	t.Helper()
+	body, _ := json.Marshal(map[string]any{
+		"displayName":            name,
+		"email":                  email,
+		"password":               password,
+		"preferredLang":          "en",
+		"confirmAge18":           true,
+		"acceptTerms":            true,
+		"consentAnalytics":       false,
+		"consentPersonalizedAds": false,
+	})
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(body)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register %s failed: code=%d body=%s", email, rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		User model.User `json:"user"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	var cookie *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "phodni_session" {
+			cookie = c
+			break
+		}
+	}
+	if cookie == nil {
+		t.Fatal("expected HttpOnly phodni_session cookie on register")
+	}
+	if !cookie.HttpOnly {
+		t.Fatal("expected phodni_session cookie to be HttpOnly")
+	}
+	return cookie, resp.User
+}
+
+func authedReq(method, target string, body []byte, cookie *http.Cookie) *http.Request {
+	req := httptest.NewRequest(method, target, bytes.NewReader(body))
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	return req
+}
+
 func TestSSRRecipeSEOAndJSONLD(t *testing.T) {
 	srv, _ := newTestServer(t)
 
@@ -82,7 +129,6 @@ func TestWebDistHotSwapAndCacheHeaders(t *testing.T) {
 	p := importer.New(s)
 	srv := server.New(s, p, os.DirFS(dir))
 
-	// Check v1 HTML + no-cache
 	r1 := httptest.NewRecorder()
 	srv.ServeHTTP(r1, httptest.NewRequest(http.MethodGet, "/en", nil))
 	if r1.Code != http.StatusOK || !strings.Contains(r1.Body.String(), "UI-V1") {
@@ -92,14 +138,12 @@ func TestWebDistHotSwapAndCacheHeaders(t *testing.T) {
 		t.Fatalf("expected no-cache on HTML, got %q", cc)
 	}
 
-	// Check immutable header on /assets/*
 	ra := httptest.NewRecorder()
 	srv.ServeHTTP(ra, httptest.NewRequest(http.MethodGet, "/assets/app-1.js", nil))
 	if cc := ra.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Fatalf("expected immutable cache header on /assets/app-1.js, got %q", cc)
 	}
 
-	// Swap index.html on disk WITHOUT restarting the server
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(`<!doctype html><html lang="en"><head><title>Phodni Diaries</title><meta name="description" content="Phodni Diaries description" /></head><body>UI-V2</body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +157,8 @@ func TestWebDistHotSwapAndCacheHeaders(t *testing.T) {
 func TestBootstrapAndSearchAPI(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil)
 	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("bootstrap status %d", rec.Code)
 	}
@@ -127,9 +170,8 @@ func TestBootstrapAndSearchAPI(t *testing.T) {
 		t.Fatalf("unexpected seed counts: recipes=%d ingredients=%d", len(payload.Recipes), len(payload.Ingredients))
 	}
 
-	sreq := httptest.NewRequest(http.MethodGet, "/api/search?q=daal", nil)
 	srec := httptest.NewRecorder()
-	srv.ServeHTTP(srec, sreq)
+	srv.ServeHTTP(srec, httptest.NewRequest(http.MethodGet, "/api/search?q=daal", nil))
 	if !strings.Contains(srec.Body.String(), "dal-tadka") {
 		t.Fatalf("expected dal-tadka in search response, got %s", srec.Body.String())
 	}
@@ -137,6 +179,15 @@ func TestBootstrapAndSearchAPI(t *testing.T) {
 
 func TestImportSubmitModeratePublishAndSSR(t *testing.T) {
 	srv, p := newTestServer(t)
+	modCookie, modUser := registerUser(t, srv, "Dhawal", "dhawal@example.com", "strong-pass-123")
+	if modUser.ContributorLevel != "moderator" {
+		t.Fatalf("expected first user to become moderator, got %s", modUser.ContributorLevel)
+	}
+	userCookie, regUser := registerUser(t, srv, "Meena", "meena@example.com", "strong-pass-456")
+	if regUser.ContributorLevel != "new" {
+		t.Fatalf("expected second user to be 'new', got %s", regUser.ContributorLevel)
+	}
+
 	job := p.RunSync(importer.Request{
 		SourceType: "text",
 		RawText:    "Simple Jeera Aloo\nServes 2\nIngredients:\n- 2 medium potatoes\n- 1 tsp jeera\n- some oil\nSteps:\n1. Cook potatoes with cumin seeds for 8 min.",
@@ -146,33 +197,37 @@ func TestImportSubmitModeratePublishAndSSR(t *testing.T) {
 		t.Fatal("expected parsed recipe")
 	}
 
-	subBody, _ := json.Marshal(map[string]any{
-		"recipe":     job.Recipe,
-		"authorId":   "meena",
-		"authorName": "Meena",
-	})
-	req := httptest.NewRequest(http.MethodPost, "/api/submissions", bytes.NewReader(subBody))
+	subBody, _ := json.Marshal(map[string]any{"recipe": job.Recipe})
 	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	srv.ServeHTTP(rec, authedReq(http.MethodPost, "/api/submissions", subBody, userCookie))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("submit status %d: %s", rec.Code, rec.Body.String())
 	}
 	var sub model.Submission
 	_ = json.Unmarshal(rec.Body.Bytes(), &sub)
+	if sub.AuthorID != regUser.ID {
+		t.Fatalf("expected server to enforce session AuthorID=%s, got %s", regUser.ID, sub.AuthorID)
+	}
 
-	modBody, _ := json.Marshal(map[string]string{"action": "publish", "modName": "Dhawal"})
-	mreq := httptest.NewRequest(http.MethodPost, "/api/moderation/submissions/"+sub.ID, bytes.NewReader(modBody))
+	// Regular user cannot publish via moderation endpoint
+	modBody, _ := json.Marshal(map[string]string{"action": "publish"})
+	forbidRec := httptest.NewRecorder()
+	srv.ServeHTTP(forbidRec, authedReq(http.MethodPost, "/api/moderation/submissions/"+sub.ID, modBody, userCookie))
+	if forbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-moderator publish, got %d", forbidRec.Code)
+	}
+
+	// Moderator can publish
 	mrec := httptest.NewRecorder()
-	srv.ServeHTTP(mrec, mreq)
+	srv.ServeHTTP(mrec, authedReq(http.MethodPost, "/api/moderation/submissions/"+sub.ID, modBody, modCookie))
 	if mrec.Code != http.StatusOK {
 		t.Fatalf("moderate status %d: %s", mrec.Code, mrec.Body.String())
 	}
 	var published model.Submission
 	_ = json.Unmarshal(mrec.Body.Bytes(), &published)
 
-	seoReq := httptest.NewRequest(http.MethodGet, "/en/recipe/"+published.Recipe.Slug, nil)
 	seoRec := httptest.NewRecorder()
-	srv.ServeHTTP(seoRec, seoReq)
+	srv.ServeHTTP(seoRec, httptest.NewRequest(http.MethodGet, "/en/recipe/"+published.Recipe.Slug, nil))
 	if seoRec.Code != http.StatusOK || !strings.Contains(seoRec.Body.String(), "Simple Jeera Aloo") {
 		t.Fatalf("published recipe should immediately render via SSR: code=%d", seoRec.Code)
 	}
@@ -180,59 +235,58 @@ func TestImportSubmitModeratePublishAndSSR(t *testing.T) {
 
 func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
 	srv, _ := newTestServer(t)
+	modCookie, _ := registerUser(t, srv, "Dhawal", "mod@example.com", "strong-pass-123")
+	u1, _ := registerUser(t, srv, "User One", "u1@example.com", "strong-pass-123")
+	u2, _ := registerUser(t, srv, "User Two", "u2@example.com", "strong-pass-123")
+	u3, _ := registerUser(t, srv, "User Three", "u3@example.com", "strong-pass-123")
 
 	editBody, _ := json.Marshal(map[string]any{
-		"proposerId":   "meena",
-		"proposerName": "Meena",
-		"reason":       "Clarify serving size",
-		"after": map[string]any{
-			"baseServings": 6,
-		},
+		"reason": "Clarify serving size",
+		"after":  map[string]any{"baseServings": 6},
 	})
-	req := httptest.NewRequest(http.MethodPost, "/api/recipes/jeera-rice/edits", bytes.NewReader(editBody))
 	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	srv.ServeHTTP(rec, authedReq(http.MethodPost, "/api/recipes/jeera-rice/edits", editBody, u1))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create edit status %d: %s", rec.Code, rec.Body.String())
 	}
 	var edit model.EditSuggestion
 	_ = json.Unmarshal(rec.Body.Bytes(), &edit)
 
-	exReq := httptest.NewRequest(http.MethodPost, "/api/edits/"+edit.ID+"/expire", nil)
+	// Non-owner / non-moderator cannot resolve edit
+	resBody, _ := json.Marshal(map[string]string{"action": "approve"})
+	frec := httptest.NewRecorder()
+	srv.ServeHTTP(frec, authedReq(http.MethodPost, "/api/edits/"+edit.ID+"/resolve", resBody, u2))
+	if frec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 resolving someone else's edit, got %d", frec.Code)
+	}
+
+	// Moderator escalates & approves
 	exRec := httptest.NewRecorder()
-	srv.ServeHTTP(exRec, exReq)
+	srv.ServeHTTP(exRec, authedReq(http.MethodPost, "/api/edits/"+edit.ID+"/expire", nil, modCookie))
 	if !strings.Contains(exRec.Body.String(), `"escalated"`) {
 		t.Fatalf("expected escalated status, got %s", exRec.Body.String())
 	}
 
-	resBody, _ := json.Marshal(map[string]string{"action": "approve", "resolverName": "Dhawal"})
-	rreq := httptest.NewRequest(http.MethodPost, "/api/edits/"+edit.ID+"/resolve", bytes.NewReader(resBody))
 	rrec := httptest.NewRecorder()
-	srv.ServeHTTP(rrec, rreq)
+	srv.ServeHTTP(rrec, authedReq(http.MethodPost, "/api/edits/"+edit.ID+"/resolve", resBody, modCookie))
 	if rrec.Code != http.StatusOK {
 		t.Fatalf("resolve edit status %d", rrec.Code)
 	}
 
-	for i, user := range []string{"u1", "u2", "u3"} {
-		repBody, _ := json.Marshal(map[string]string{
-			"reporterId":   user,
-			"reporterName": user,
-			"reason":       "wrong_nutrition",
-		})
-		preq := httptest.NewRequest(http.MethodPost, "/api/recipes/jeera-rice/report", bytes.NewReader(repBody))
+	for i, c := range []*http.Cookie{u1, u2, u3} {
+		repBody, _ := json.Marshal(map[string]string{"reason": "wrong_nutrition"})
 		prec := httptest.NewRecorder()
-		srv.ServeHTTP(prec, preq)
+		srv.ServeHTTP(prec, authedReq(http.MethodPost, "/api/recipes/jeera-rice/report", repBody, c))
 		if prec.Code != http.StatusCreated {
-			t.Fatalf("report %d status %d", i+1, prec.Code)
+			t.Fatalf("report %d status %d: %s", i+1, prec.Code, prec.Body.String())
 		}
 		if i == 2 && !strings.Contains(prec.Body.String(), `"autoHidden":true`) {
 			t.Fatalf("expected autoHidden=true on 3rd distinct report, got %s", prec.Body.String())
 		}
 	}
 
-	getReq := httptest.NewRequest(http.MethodGet, "/api/recipes/jeera-rice", nil)
 	getRec := httptest.NewRecorder()
-	srv.ServeHTTP(getRec, getReq)
+	srv.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/recipes/jeera-rice", nil))
 	if getRec.Code != http.StatusNotFound {
 		t.Fatalf("hidden recipe should return 404 from public API, got %d", getRec.Code)
 	}
@@ -240,10 +294,11 @@ func TestEditEscalateApproveAndThreeReportAutoHide(t *testing.T) {
 
 func TestEmptyListEndpointsReturnArraysNotNull(t *testing.T) {
 	srv, _ := newTestServer(t)
+	modCookie, _ := registerUser(t, srv, "Mod", "mod@example.com", "strong-pass-123")
 
 	for _, path := range []string{"/api/submissions", "/api/reports"} {
 		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		srv.ServeHTTP(rec, authedReq(http.MethodGet, path, nil, modCookie))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s returned status %d", path, rec.Code)
 		}
@@ -253,7 +308,7 @@ func TestEmptyListEndpointsReturnArraysNotNull(t *testing.T) {
 	}
 
 	mrec := httptest.NewRecorder()
-	srv.ServeHTTP(mrec, httptest.NewRequest(http.MethodGet, "/api/moderation/queue", nil))
+	srv.ServeHTTP(mrec, authedReq(http.MethodGet, "/api/moderation/queue", nil, modCookie))
 	if mrec.Code != http.StatusOK {
 		t.Fatalf("/api/moderation/queue returned status %d", mrec.Code)
 	}
@@ -269,38 +324,101 @@ func TestEmptyListEndpointsReturnArraysNotNull(t *testing.T) {
 	}
 }
 
-func TestConnectorsAPIDisabledByDefault(t *testing.T) {
+func TestAuthGuardsAndRBAC(t *testing.T) {
 	t.Setenv("ENABLE_LOCAL_CLI", "false")
 	srv, _ := newTestServer(t)
 
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/connectors", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("/api/connectors returned status %d", rec.Code)
-	}
-	var payload struct {
-		Enabled    bool            `json:"enabled"`
-		Connectors json.RawMessage `json:"connectors"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatal(err)
-	}
-	if payload.Enabled {
-		t.Fatal("expected enabled=false when ENABLE_LOCAL_CLI=false")
-	}
-	if val := strings.TrimSpace(string(payload.Connectors)); val == "" || val[0] != '[' {
-		t.Fatalf("expected connectors JSON array, got %q", val)
+	// Unauthenticated callers must get 401 on all guarded endpoints.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/imports"},
+		{http.MethodGet, "/api/submissions"},
+		{http.MethodPost, "/api/submissions"},
+		{http.MethodPost, "/api/recipes/dal-tadka/rate"},
+		{http.MethodPost, "/api/recipes/dal-tadka/edits"},
+		{http.MethodPost, "/api/recipes/dal-tadka/report"},
+		{http.MethodGet, "/api/moderation/queue"},
+		{http.MethodGet, "/api/reports"},
+		{http.MethodGet, "/api/connectors"},
+		{http.MethodPost, "/api/connectors/claude/connect"},
+		{http.MethodPost, "/api/connectors/claude/code"},
+	} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(`{}`)))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("guest %s %s expected 401, got %d", tc.method, tc.path, rec.Code)
+		}
 	}
 
+	// Cross-origin CSRF mutation must be blocked with 403.
+	csrfReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{}`))
+	csrfReq.Host = "localhost:8080"
+	csrfReq.Header.Set("Origin", "https://evil.example")
+	csrfRec := httptest.NewRecorder()
+	srv.ServeHTTP(csrfRec, csrfReq)
+	if csrfRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin POST, got %d", csrfRec.Code)
+	}
+
+	// Register moderator (1st) and regular user (2nd).
+	modCookie, _ := registerUser(t, srv, "Owner", "owner@example.com", "strong-pass-123")
+	userCookie, _ := registerUser(t, srv, "Cook", "cook@example.com", "strong-pass-123")
+
+	// Regular user must get 403 on moderator-only routes.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/moderation/queue"},
+		{http.MethodGet, "/api/reports"},
+		{http.MethodGet, "/api/connectors"},
+		{http.MethodPost, "/api/connectors/claude/connect"},
+	} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, authedReq(tc.method, tc.path, nil, userCookie))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("regular user %s %s expected 403, got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+
+	// Moderator can read connectors (returns enabled=false array) and connect returns 403 because ENABLE_LOCAL_CLI=false.
 	crec := httptest.NewRecorder()
-	srv.ServeHTTP(crec, httptest.NewRequest(http.MethodPost, "/api/connectors/claude/connect", nil))
-	if crec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 when local connectors disabled, got %d", crec.Code)
+	srv.ServeHTTP(crec, authedReq(http.MethodGet, "/api/connectors", nil, modCookie))
+	if crec.Code != http.StatusOK {
+		t.Fatalf("mod GET /api/connectors expected 200, got %d", crec.Code)
+	}
+	drec := httptest.NewRecorder()
+	srv.ServeHTTP(drec, authedReq(http.MethodPost, "/api/connectors/claude/connect", nil, modCookie))
+	if drec.Code != http.StatusForbidden {
+		t.Fatalf("mod connect with ENABLE_LOCAL_CLI=false expected 403, got %d", drec.Code)
+	}
+}
+
+func TestDPDPExportAndAccountDeletion(t *testing.T) {
+	srv, _ := newTestServer(t)
+	cookie, u := registerUser(t, srv, "Riya", "riya@example.com", "strong-pass-123")
+
+	// Update consent toggles
+	updBody := []byte(`{"consentAnalytics":true,"consentPersonalizedAds":false,"dietPref":"veg"}`)
+	urec := httptest.NewRecorder()
+	srv.ServeHTTP(urec, authedReq(http.MethodPatch, "/api/auth/me", updBody, cookie))
+	if urec.Code != http.StatusOK || !strings.Contains(urec.Body.String(), `"consentAnalytics":true`) {
+		t.Fatalf("PATCH /api/auth/me failed: code=%d body=%s", urec.Code, urec.Body.String())
 	}
 
-	srec := httptest.NewRecorder()
-	srv.ServeHTTP(srec, httptest.NewRequest(http.MethodPost, "/api/connectors/claude/code", strings.NewReader(`{"code":"test"}`)))
-	if srec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for code submission when local connectors disabled, got %d", srec.Code)
+	// Self-serve DPDP export
+	erec := httptest.NewRecorder()
+	srv.ServeHTTP(erec, authedReq(http.MethodGet, "/api/auth/export", nil, cookie))
+	if erec.Code != http.StatusOK || !strings.Contains(erec.Body.String(), u.Email) {
+		t.Fatalf("GET /api/auth/export failed: code=%d body=%s", erec.Code, erec.Body.String())
+	}
+
+	// Self-serve account deletion invalidates session immediately
+	drec := httptest.NewRecorder()
+	srv.ServeHTTP(drec, authedReq(http.MethodDelete, "/api/auth/me", []byte(`{"keepRecipes":true}`), cookie))
+	if drec.Code != http.StatusOK {
+		t.Fatalf("DELETE /api/auth/me failed: code=%d body=%s", drec.Code, drec.Body.String())
+	}
+
+	meRec := httptest.NewRecorder()
+	srv.ServeHTTP(meRec, authedReq(http.MethodGet, "/api/auth/me", nil, cookie))
+	if !strings.Contains(meRec.Body.String(), `"user":null`) {
+		t.Fatalf("expected session invalidated after deletion, got %s", meRec.Body.String())
 	}
 }

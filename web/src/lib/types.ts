@@ -290,16 +290,20 @@ export type SuggestionItem = {
   kind: "dish" | "ingredient";
 };
 
-export type PersonaId = "guest" | "meena" | "dhawal";
+export type ContributorLevel = "new" | "contributor" | "trusted" | "moderator";
 
-export type UserPersona = {
-  id: PersonaId;
-  name: string;
-  level: "guest" | "contributor" | "moderator";
-};
-
-export const PERSONAS: Record<PersonaId, UserPersona> = {
-  guest: { id: "guest", name: "Guest", level: "guest" },
-  meena: { id: "meena", name: "Meena (Contributor)", level: "contributor" },
-  dhawal: { id: "dhawal", name: "Dhawal (Owner & Mod)", level: "moderator" },
+export type AuthUser = {
+  id: string;
+  displayName: string;
+  email: string;
+  preferredLang: Lang;
+  dietPref?: string;
+  allergies: string[];
+  contributorLevel: ContributorLevel;
+  consentAnalytics: boolean;
+  consentPersonalizedAds: boolean;
+  consentUpdatedAt?: string;
+  termsAcceptedAt?: string;
+  ageConfirmedAt?: string;
+  createdAt: string;
 };
