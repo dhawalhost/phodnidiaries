@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dhawalhost/phodnidiaries/internal/model"
@@ -21,6 +23,9 @@ import (
 // PostgresStore persists all Phodni Diaries data in PostgreSQL (Supabase or local Postgres).
 type PostgresStore struct {
 	pool *pgxpool.Pool
+
+	importMu    sync.RWMutex
+	importCache map[string]model.ImportJob
 }
 
 // NewPostgres connects to PostgreSQL using DATABASE_URL.
@@ -42,7 +47,10 @@ func NewPostgres(ctx context.Context, databaseURL string) (*PostgresStore, error
 		pool.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
-	return &PostgresStore{pool: pool}, nil
+	return &PostgresStore{
+		pool:        pool,
+		importCache: make(map[string]model.ImportJob),
+	}, nil
 }
 
 // Close closes the underlying connection pool.
@@ -1106,6 +1114,10 @@ func (s *PostgresStore) ResolveReport(id, action string) (model.Report, error) {
 }
 
 func (s *PostgresStore) SaveImportJob(job model.ImportJob) {
+	s.importMu.Lock()
+	s.importCache[job.ID] = job
+	s.importMu.Unlock()
+
 	ctx, cancel := s.bg()
 	defer cancel()
 	outRaw, _ := json.Marshal(job.Recipe)
@@ -1114,7 +1126,7 @@ func (s *PostgresStore) SaveImportJob(job model.ImportJob) {
 	flagRaw, _ := json.Marshal(nonNil(job.Flags))
 	warnRaw, _ := json.Marshal(nonNil(job.SafetyWarnings))
 	dupRaw, _ := json.Marshal(nonNil(job.Duplicates))
-	_, _ = s.pool.Exec(ctx, `
+	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO imports (id, source_type, stage, stage_message_en, stage_message_hi, ai_output, nutrition_json, diet_json, flags, safety_warnings, duplicates, model_used, cost_usd, note, error_text, created_at, completed_at)
 		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16, $17)
 		ON CONFLICT (id) DO UPDATE SET
@@ -1135,10 +1147,19 @@ func (s *PostgresStore) SaveImportJob(job model.ImportJob) {
 	`, job.ID, job.SourceType, job.Stage, job.StageMessage.EN, job.StageMessage.HI,
 		nullableJSON(outRaw), nullableJSON(nutRaw), nullableJSON(dietRaw),
 		string(flagRaw), string(warnRaw), string(dupRaw),
-		job.ModelUsed, job.CostUSD, job.Note, job.Error, job.CreatedAt, job.CompletedAt)
+		job.ModelUsed, job.CostUSD, job.Note, job.Error, job.CreatedAt, job.CompletedAt); err != nil {
+		log.Printf("postgres SaveImportJob(%s) error: %v", job.ID, err)
+	}
 }
 
 func (s *PostgresStore) GetImportJob(id string) (model.ImportJob, bool) {
+	s.importMu.RLock()
+	if cached, ok := s.importCache[id]; ok {
+		s.importMu.RUnlock()
+		return cached, true
+	}
+	s.importMu.RUnlock()
+
 	ctx, cancel := s.bg()
 	defer cancel()
 	var job model.ImportJob
@@ -1146,7 +1167,7 @@ func (s *PostgresStore) GetImportJob(id string) (model.ImportJob, bool) {
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, source_type, stage, stage_message_en, stage_message_hi,
 		       ai_output, nutrition_json, diet_json, flags, safety_warnings, duplicates,
-		       COALESCE(model_used, ''), cost_usd, COALESCE(note, ''), COALESCE(error_text, ''),
+		       COALESCE(model_used, ''), cost_usd::double precision, COALESCE(note, ''), COALESCE(error_text, ''),
 		       created_at, completed_at
 		FROM imports WHERE id = $1
 	`, id).Scan(
@@ -1155,6 +1176,9 @@ func (s *PostgresStore) GetImportJob(id string) (model.ImportJob, bool) {
 		&job.ModelUsed, &job.CostUSD, &job.Note, &job.Error, &job.CreatedAt, &job.CompletedAt,
 	)
 	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			log.Printf("postgres GetImportJob(%s) error: %v", id, err)
+		}
 		return model.ImportJob{}, false
 	}
 	if len(outRaw) > 0 && string(outRaw) != "null" {
@@ -1178,6 +1202,10 @@ func (s *PostgresStore) GetImportJob(id string) (model.ImportJob, bool) {
 	_ = json.Unmarshal(flagRaw, &job.Flags)
 	_ = json.Unmarshal(warnRaw, &job.SafetyWarnings)
 	_ = json.Unmarshal(dupRaw, &job.Duplicates)
+
+	s.importMu.Lock()
+	s.importCache[job.ID] = job
+	s.importMu.Unlock()
 	return job, true
 }
 

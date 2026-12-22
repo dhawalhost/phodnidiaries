@@ -479,18 +479,27 @@ func RunSubscriptionCLI(ctx context.Context, cliName, rawText string) (string, e
 	}
 	args := BuildCLIArgs(cliName, BuildStructuringPrompt(rawText))
 	cmd := exec.CommandContext(ctx, binPath, args...)
-	out, err := cmd.Output()
-	if err != nil {
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail != "" {
+			if len(detail) > 280 {
+				detail = detail[:280]
+			}
+			return "", fmt.Errorf("local CLI %s failed: %s", cliName, detail)
+		}
 		return "", fmt.Errorf("local CLI %s failed: %v", cliName, err)
 	}
-	return string(out), nil
+	return stdout.String(), nil
 }
 
 func (p *Pipeline) runLocalCLI(cliName, rawText string) (model.Recipe, []model.ImportFlag, string, error) {
 	if !p.enableLocalCLI {
 		return model.Recipe{}, nil, "", fmt.Errorf("local CLI mode is disabled on this server (set ENABLE_LOCAL_CLI=true for localhost use, or use BYOK / My AI Subscription / local bridge)")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	out, err := RunSubscriptionCLI(ctx, cliName, rawText)
 	if err != nil {

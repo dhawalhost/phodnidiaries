@@ -198,7 +198,7 @@ CREATE TABLE IF NOT EXISTS imports (
     id TEXT PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     user_ref TEXT,
-    source_type TEXT NOT NULL CHECK (source_type IN ('text', 'photo', 'website', 'video')),
+    source_type TEXT NOT NULL CHECK (source_type IN ('text', 'photo', 'website', 'video', 'json')),
     source_url TEXT,
     source_hash TEXT,
     raw_input TEXT,
