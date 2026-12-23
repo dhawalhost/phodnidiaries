@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/dhawalhost/phodnidiaries/internal/netguard"
 	"io"
 	"net/http"
 	"os"
@@ -35,12 +36,12 @@ type LLMOverride struct {
 
 // Request describes an AI recipe import request.
 type Request struct {
-	SourceType   string       `json:"sourceType"` // text | photo | website | video | json
-	RawText      string       `json:"rawText"`
-	URL          string       `json:"url"`
-	PhotoDataURL string       `json:"photoDataUrl"`
-	SampleKey    string       `json:"sampleKey"`
-	Lang         string       `json:"lang"`
+	SourceType   string                  `json:"sourceType"` // text | photo | website | video | json
+	RawText      string                  `json:"rawText"`
+	URL          string                  `json:"url"`
+	PhotoDataURL string                  `json:"photoDataUrl"`
+	SampleKey    string                  `json:"sampleKey"`
+	Lang         string                  `json:"lang"`
 	AuthorName   string                  `json:"authorName"`
 	UserID       string                  `json:"-"`
 	LLM          *LLMOverride            `json:"-"`
@@ -75,7 +76,10 @@ type Pipeline struct {
 	enableLocalCLI bool
 	availableCLIs  []string
 	stageDelay     time.Duration
-	httpClient     *http.Client
+	httpClient     *http.Client // fixed, trusted AI API endpoints only
+	// userURLClient fetches URLs that users supply (recipe links, custom AI base URLs).
+	// It refuses internal addresses unless ALLOW_PRIVATE_URLS=true (local development).
+	userURLClient *http.Client
 }
 
 // New creates a Pipeline. Reads ANTHROPIC_API_KEY / GEMINI_API_KEY / ENABLE_LOCAL_CLI from environment.
@@ -93,7 +97,18 @@ func New(s store.Repository) *Pipeline {
 		availableCLIs:  detected,
 		stageDelay:     260 * time.Millisecond,
 		httpClient:     &http.Client{Timeout: 30 * time.Second},
+		userURLClient:  netguard.NewClient(30*time.Second, allowPrivateURLs()),
 	}
+}
+
+func allowPrivateURLs() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_PRIVATE_URLS")), "true")
+}
+
+// AllowPrivateURLs lets user-supplied URLs reach private and loopback addresses.
+// Only for tests and local development (e.g. a local Ollama endpoint); never in production.
+func (p *Pipeline) AllowPrivateURLs(allow bool) {
+	p.userURLClient = netguard.NewClient(30*time.Second, allow)
 }
 
 // LocalCLIStatus reports whether local CLI execution is enabled and which allowlisted CLIs were found on PATH.
@@ -441,7 +456,7 @@ func (p *Pipeline) intake(req Request) (text, note, credit string) {
 var jsonLDScriptRe = regexp.MustCompile(`(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
 
 func (p *Pipeline) fetchWebsiteRecipe(rawURL string) (string, bool) {
-	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
+	if netguard.CheckURL(rawURL) != nil {
 		return "", false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -451,7 +466,7 @@ func (p *Pipeline) fetchWebsiteRecipe(rawURL string) (string, bool) {
 		return "", false
 	}
 	req.Header.Set("User-Agent", "PhodniDiariesBot/0.1 (+https://phodnidiaries.local)")
-	resp, err := p.httpClient.Do(req)
+	resp, err := p.userURLClient.Do(req)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		if resp != nil {
 			_ = resp.Body.Close()
@@ -529,7 +544,9 @@ func isAllowedCLI(name string) bool {
 func BuildCLIArgs(cliName, prompt string) []string {
 	switch cliName {
 	case "claude":
-		return []string{"-p", prompt, "--output-format", "text"}
+		// Recipe text is untrusted: run with no built-in tools and no MCP servers, so text
+		// on a web page can't make the CLI read files or run commands on this machine.
+		return []string{"-p", prompt, "--output-format", "text", "--tools", "", "--strict-mcp-config"}
 	case "codex":
 		return []string{"exec", prompt}
 	case "cursor-agent":
@@ -551,7 +568,16 @@ func RunSubscriptionCLI(ctx context.Context, cliName, rawText string) (string, e
 		return "", fmt.Errorf("CLI %q not found on PATH", cliName)
 	}
 	args := BuildCLIArgs(cliName, BuildStructuringPrompt(rawText))
+	// Run in an empty temporary folder with only the environment a CLI needs to find
+	// its own sign-in: no DATABASE_URL, API keys or other server secrets.
+	workDir, err := os.MkdirTemp("", "phodni-cli-*")
+	if err != nil {
+		return "", fmt.Errorf("local CLI %s: %w", cliName, err)
+	}
+	defer os.RemoveAll(workDir)
 	cmd := exec.CommandContext(ctx, binPath, args...)
+	cmd.Dir = workDir
+	cmd.Env = cliEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -566,6 +592,19 @@ func RunSubscriptionCLI(ctx context.Context, cliName, rawText string) (string, e
 		return "", fmt.Errorf("local CLI %s failed: %v", cliName, err)
 	}
 	return stdout.String(), nil
+}
+
+// cliEnv is the minimal environment passed to local CLIs.
+func cliEnv() []string {
+	keep := []string{"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR",
+		"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
+	env := []string{"NO_COLOR=1", "CI=1"}
+	for _, k := range keep {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
 }
 
 func (p *Pipeline) runLocalCLI(cliName, rawText string) (model.Recipe, []model.ImportFlag, string, error) {
@@ -716,7 +755,15 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 		}
 		hreq.Header.Set("Content-Type", "application/json")
 		hreq.Header.Set("Authorization", "Bearer "+apiKey)
-		resp, err := p.httpClient.Do(hreq)
+		// A user-supplied base URL goes through the guarded client so it can't reach internal addresses.
+		client := p.httpClient
+		if strings.TrimSpace(baseURL) != "" {
+			if err := netguard.CheckURL(endpoint); err != nil {
+				return model.Recipe{}, nil, modelUsed, cost, err
+			}
+			client = p.userURLClient
+		}
+		resp, err := client.Do(hreq)
 		if err != nil {
 			return model.Recipe{}, nil, modelUsed, cost, err
 		}
