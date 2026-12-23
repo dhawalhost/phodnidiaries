@@ -71,7 +71,7 @@ func New(s store.Repository, p *importer.Pipeline, distFS fs.FS) *Server {
 	// Signup never grants roles: without email verification, anyone could register
 	// with an allowlisted address first and take over the admin portal.
 	if len(parseEmailAllowlist(os.Getenv("SUPER_ADMIN_EMAILS"), os.Getenv("ADMIN_EMAIL"))) > 0 {
-		log.Printf("SUPER_ADMIN_EMAILS / ADMIN_EMAIL are ignored at signup. Grant admin with: ./bin/phodni promote <email> super_admin")
+		log.Printf("SUPER_ADMIN_EMAILS / ADMIN_EMAIL are ignored at signup. Grant admin with: make promote EMAIL=<email>")
 	}
 	srv.routes()
 	srv.handler = srv.securityMiddleware(srv.mux)
