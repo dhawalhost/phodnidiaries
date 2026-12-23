@@ -198,7 +198,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		req.PreferredLang,
 		req.ConsentAnalytics,
 		req.ConsentAds,
-		s.superAdminEmails,
+		nil, // roles are only ever granted by `phodni promote` or an existing super admin
 	)
 	if err != nil {
 		if errors.Is(err, store.ErrEmailExists) {

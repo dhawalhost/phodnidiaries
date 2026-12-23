@@ -271,7 +271,7 @@ DO $$
 DECLARE v_id UUID;
 BEGIN
   INSERT INTO recipes (slug, author_display_name, status, current_version, base_servings, prep_min, cook_min, difficulty, meals, region_en, region_hi, tags, keywords, art_json, rating_avg, rating_count, sponsored_by)
-  VALUES ('dal-tadka', 'Phodni Diaries', 'published', 1, 4, 25, 30, 1, ARRAY['lunch', 'dinner']::text[], 'North Indian', 'उत्तर भारतीय', ARRAY['comfort']::text[], ARRAY['dal', 'daal', 'dhal', 'tadka', 'tarka', 'dal fry', 'arhar dal', 'दाल', 'तड़का']::text[], '{"kind":"bowl","color":"#E9B23A","accent":"#B33A2B"}'::jsonb, 0, 0, 'Desi Cow Ghee Co.')
+  VALUES ('dal-tadka', 'Phodni Diaries', 'published', 1, 4, 25, 30, 1, ARRAY['lunch', 'dinner']::text[], 'North Indian', 'उत्तर भारतीय', ARRAY['comfort']::text[], ARRAY['dal', 'daal', 'dhal', 'tadka', 'tarka', 'dal fry', 'arhar dal', 'दाल', 'तड़का']::text[], '{"kind":"bowl","color":"#E9B23A","accent":"#B33A2B"}'::jsonb, 0, 0, NULL)
   ON CONFLICT (slug) DO NOTHING RETURNING id INTO v_id;
   IF v_id IS NOT NULL THEN
     INSERT INTO recipe_translations (recipe_id, lang, title, description, utensils, before_you_start, auto_translated) VALUES (v_id, 'en', 'Dal Tadka', 'Everyday toor dal finished with a garlic and cumin tadka. The first dal most families teach.', '["Pressure cooker (3 litre)","Small kadhai or pan for the tadka","Ladle or whisk"]'::jsonb, '["Rinse the dal and soak it for 20 minutes","Finely chop the onion and tomato","Thinly slice the garlic and slit the green chilli"]'::jsonb, FALSE);

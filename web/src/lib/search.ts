@@ -15,6 +15,16 @@ export function normalise(s: string): string {
     .trim();
 }
 
+/**
+ * Whether any word in `hay` starts with `w`. Matching word starts (not any substring)
+ * keeps "anda" (egg) from matching "kanda" (onion), while "pan" still finds "paneer".
+ * Mirrors hasWordPrefix in internal/search/search.go.
+ */
+export function hasWordPrefix(hay: string, w: string): boolean {
+  if (w.includes(" ")) return hay.startsWith(w) || hay.includes(` ${w}`);
+  return hay.split(" ").some((f) => f.startsWith(w));
+}
+
 export function searchRecipes(
   recipes: EnrichedRecipe[],
   ingMap: Record<string, Ingredient>,
@@ -37,8 +47,8 @@ export function searchRecipes(
       const title = normalise(`${r.title.en} ${r.title.hi} ${r.keywords.join(" ")}`);
       let score = 0;
       for (const w of words) {
-        if (title.includes(w)) score += 3;
-        else if (idx.includes(w)) score += 1;
+        if (hasWordPrefix(title, w)) score += 3;
+        else if (hasWordPrefix(idx, w)) score += 1;
         else return { r, score: -1 };
       }
       return { r, score };

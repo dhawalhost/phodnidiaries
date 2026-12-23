@@ -66,6 +66,21 @@ func recipeIndex(r model.Recipe, ingMap map[string]model.Ingredient) string {
 	return Normalise(strings.Join(parts, " "))
 }
 
+// hasWordPrefix reports whether any word in hay starts with w. Matching whole-word
+// prefixes (not any substring) keeps "anda" (egg) from matching "kanda" (onion),
+// while still finding "paneer" as you type "pan".
+func hasWordPrefix(hay, w string) bool {
+	if strings.Contains(w, " ") {
+		return strings.HasPrefix(hay, w) || strings.Contains(hay, " "+w)
+	}
+	for _, f := range strings.Fields(hay) {
+		if strings.HasPrefix(f, w) {
+			return true
+		}
+	}
+	return false
+}
+
 // SearchRecipes scores recipes against a query. Title matches rank above ingredient matches.
 func SearchRecipes(recipes []model.EnrichedRecipe, ingMap map[string]model.Ingredient, query string) []model.EnrichedRecipe {
 	q := Normalise(query)
@@ -84,9 +99,9 @@ func SearchRecipes(recipes []model.EnrichedRecipe, ingMap map[string]model.Ingre
 		score := 0
 		ok := true
 		for _, w := range words {
-			if strings.Contains(title, w) {
+			if hasWordPrefix(title, w) {
 				score += 3
-			} else if strings.Contains(idx, w) {
+			} else if hasWordPrefix(idx, w) {
 				score += 1
 			} else {
 				ok = false
@@ -118,7 +133,7 @@ func Suggestions(recipes []model.EnrichedRecipe, ingMap map[string]model.Ingredi
 
 	for _, r := range recipes {
 		titleNorm := Normalise(r.Title.EN + " " + r.Title.HI + " " + strings.Join(r.Keywords, " "))
-		if strings.Contains(titleNorm, q) {
+		if hasWordPrefix(titleNorm, q) {
 			label := r.Title.Get(lang)
 			if !seen["d:"+label] {
 				seen["d:"+label] = true
@@ -137,7 +152,7 @@ func Suggestions(recipes []model.EnrichedRecipe, ingMap map[string]model.Ingredi
 
 	for _, ing := range ingMap {
 		hay := Normalise(ing.Name.EN + " " + ing.Name.HI + " " + strings.Join(ing.Aliases, " "))
-		if strings.Contains(hay, q) {
+		if hasWordPrefix(hay, q) {
 			label := strings.Split(ing.Name.Get(lang), " (")[0]
 			if !seen["i:"+label] {
 				seen["i:"+label] = true

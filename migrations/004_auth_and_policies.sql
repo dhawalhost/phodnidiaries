@@ -37,26 +37,27 @@ ALTER TABLE edit_suggestions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE recipe_versions ENABLE ROW LEVEL SECURITY;
 
--- Direct Supabase client policies (if ever accessed with Supabase Auth JWT)
-DROP POLICY IF EXISTS users_select_own ON users;
-CREATE POLICY users_select_own ON users
-    FOR SELECT TO authenticated
-    USING (auth.uid() = id AND deleted_at IS NULL);
-
-DROP POLICY IF EXISTS users_update_own ON users;
-CREATE POLICY users_update_own ON users
-    FOR UPDATE TO authenticated
-    USING (auth.uid() = id AND deleted_at IS NULL)
-    WITH CHECK (auth.uid() = id AND deleted_at IS NULL);
-
-DROP POLICY IF EXISTS saved_recipes_own ON saved_recipes;
-CREATE POLICY saved_recipes_own ON saved_recipes
-    FOR ALL TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
-
-DROP POLICY IF EXISTS shopping_items_own ON shopping_items;
-CREATE POLICY shopping_items_own ON shopping_items
-    FOR ALL TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+-- Direct Supabase client policies (if ever accessed with Supabase Auth JWT).
+-- Only created where Supabase's "authenticated" role and auth.uid() exist, so the same
+-- migrations also run on plain PostgreSQL (local Docker, CI, self-hosted).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')
+     AND EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'auth' AND p.proname = 'uid') THEN
+    EXECUTE 'DROP POLICY IF EXISTS users_select_own ON users';
+    EXECUTE 'CREATE POLICY users_select_own ON users FOR SELECT TO authenticated
+             USING (auth.uid() = id AND deleted_at IS NULL)';
+    EXECUTE 'DROP POLICY IF EXISTS users_update_own ON users';
+    EXECUTE 'CREATE POLICY users_update_own ON users FOR UPDATE TO authenticated
+             USING (auth.uid() = id AND deleted_at IS NULL)
+             WITH CHECK (auth.uid() = id AND deleted_at IS NULL)';
+    EXECUTE 'DROP POLICY IF EXISTS saved_recipes_own ON saved_recipes';
+    EXECUTE 'CREATE POLICY saved_recipes_own ON saved_recipes FOR ALL TO authenticated
+             USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id)';
+    EXECUTE 'DROP POLICY IF EXISTS shopping_items_own ON shopping_items';
+    EXECUTE 'CREATE POLICY shopping_items_own ON shopping_items FOR ALL TO authenticated
+             USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id)';
+  END IF;
+END
+$$;

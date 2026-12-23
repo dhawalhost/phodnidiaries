@@ -92,6 +92,7 @@ func TestBYOKOpenAICompatibleImportAndNoKeyLeak(t *testing.T) {
 	s := newTestStore()
 	p := importer.New(s)
 	p.SetStageDelay(0)
+	p.AllowPrivateURLs(true) // the fake AI server runs on 127.0.0.1
 
 	secretKey := "sk-super-secret-test-key-123"
 	job := p.RunSync(importer.Request{
@@ -167,7 +168,7 @@ func TestLocalCLIDisabledByDefault(t *testing.T) {
 func TestBuildCLIArgsAndAllowlist(t *testing.T) {
 	prompt := "TEST_PROMPT"
 	cases := map[string][]string{
-		"claude":       {"-p", prompt, "--output-format", "text"},
+		"claude":       {"-p", prompt, "--output-format", "text", "--tools", "", "--strict-mcp-config"},
 		"codex":        {"exec", prompt},
 		"gemini":       {"-p", prompt},
 		"cursor-agent": {"--print", "--output-format", "text", prompt},
@@ -213,5 +214,31 @@ func TestImportNormalizesUnitsAndNeverSerializesNullSlices(t *testing.T) {
 		if strings.Contains(out, bad) {
 			t.Fatalf("serialized ImportJob must not contain %s: %s", bad, out)
 		}
+	}
+}
+
+func TestUserSuppliedURLsCannotReachInternalAddresses(t *testing.T) {
+	hits := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{}"}}]}`))
+	}))
+	defer ts.Close()
+
+	s := newTestStore()
+	p := importer.New(s) // ALLOW_PRIVATE_URLS is not set: guard is on
+	p.SetStageDelay(0)
+
+	// Recipe link pointing at the server's own network.
+	p.RunSync(importer.Request{SourceType: "website", URL: ts.URL + "/internal-only"})
+	// Custom AI endpoint pointing at the server's own network.
+	p.RunSync(importer.Request{
+		SourceType: "text",
+		RawText:    "Quick Jeera Dal",
+		LLM:        &importer.LLMOverride{Mode: "byok", Provider: "custom", BaseURL: ts.URL, APIKey: "k"},
+	})
+	if hits != 0 {
+		t.Fatalf("internal server was reached %d times", hits)
 	}
 }

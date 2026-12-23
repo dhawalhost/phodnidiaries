@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io/fs"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -31,7 +32,6 @@ type Server struct {
 	mux              *http.ServeMux
 	handler          http.Handler
 	authLimiter      *rateLimiter
-	superAdminEmails []string
 	dailyImportLimit int
 }
 
@@ -66,8 +66,12 @@ func New(s store.Repository, p *importer.Pipeline, distFS fs.FS) *Server {
 		distFS:           distFS,
 		mux:              http.NewServeMux(),
 		authLimiter:      newRateLimiter(20, 15*time.Minute),
-		superAdminEmails: parseEmailAllowlist(os.Getenv("SUPER_ADMIN_EMAILS"), os.Getenv("ADMIN_EMAIL")),
 		dailyImportLimit: limit,
+	}
+	// Signup never grants roles: without email verification, anyone could register
+	// with an allowlisted address first and take over the admin portal.
+	if len(parseEmailAllowlist(os.Getenv("SUPER_ADMIN_EMAILS"), os.Getenv("ADMIN_EMAIL"))) > 0 {
+		log.Printf("SUPER_ADMIN_EMAILS / ADMIN_EMAIL are ignored at signup. Grant admin with: ./bin/phodni promote <email> super_admin")
 	}
 	srv.routes()
 	srv.handler = srv.securityMiddleware(srv.mux)
@@ -790,7 +794,7 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 
 	rawHTML, err := fs.ReadFile(s.distFS, "index.html")
 	if err != nil {
-		http.Error(w, "frontend bundle missing", http.StatusInternalServerError)
+		http.Error(w, "frontend not built: run `make build` (or `cd web && npm run build`) and rebuild the server", http.StatusInternalServerError)
 		return
 	}
 	page := string(rawHTML)
@@ -844,17 +848,17 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 		per := rec.Nutrition.PerServing
 		jsonLD := map[string]any{
-			"@context":       "https://schema.org",
-			"@type":          "Recipe",
-			"name":           rec.Title.Get(lang),
-			"description":    rec.Description.Get(lang),
-			"author":         map[string]string{"@type": "Person", "name": rec.Author},
-			"prepTime":       fmt.Sprintf("PT%dM", rec.PrepMin),
-			"cookTime":       fmt.Sprintf("PT%dM", rec.CookMin),
-			"totalTime":      fmt.Sprintf("PT%dM", rec.PrepMin+rec.CookMin),
-			"recipeYield":    strconv.Itoa(rec.BaseServings),
-			"recipeCuisine":  rec.Region.EN,
-			"inLanguage":     string(lang),
+			"@context":           "https://schema.org",
+			"@type":              "Recipe",
+			"name":               rec.Title.Get(lang),
+			"description":        rec.Description.Get(lang),
+			"author":             map[string]string{"@type": "Person", "name": rec.Author},
+			"prepTime":           fmt.Sprintf("PT%dM", rec.PrepMin),
+			"cookTime":           fmt.Sprintf("PT%dM", rec.CookMin),
+			"totalTime":          fmt.Sprintf("PT%dM", rec.PrepMin+rec.CookMin),
+			"recipeYield":        strconv.Itoa(rec.BaseServings),
+			"recipeCuisine":      rec.Region.EN,
+			"inLanguage":         string(lang),
 			"recipeIngredient":   recipeIngs,
 			"recipeInstructions": stepsLD,
 			"nutrition": map[string]string{

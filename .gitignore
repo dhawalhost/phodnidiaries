@@ -5,7 +5,8 @@
 
 # Frontend dependencies & build
 web/node_modules/
-web/dist/
+web/dist/*
+!web/dist/.gitkeep
 web/.vite/
 
 # Environment & secrets
