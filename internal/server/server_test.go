@@ -381,17 +381,19 @@ func TestAuthGuardsAndRBAC(t *testing.T) {
 		t.Fatalf("expected 403 for cross-origin POST, got %d", csrfRec.Code)
 	}
 
-	// Register super_admin (allowlisted), moderator (promoted), and regular user.
-	// Note: with empty allowlist above, test via fresh server with SUPER_ADMIN_EMAILS.
+	// Signup never grants super_admin, even for addresses in SUPER_ADMIN_EMAILS
+	// (no email verification, so it would allow takeover). Admins are promoted explicitly.
 	t.Setenv("SUPER_ADMIN_EMAILS", "owner@example.com,ops@example.com")
 	srv2, _, st2 := newTestServerWithStore(t)
 	adminCookie, adminUser := registerUser(t, srv2, "Owner", "owner@example.com", "strong-pass-123")
-	if adminUser.ContributorLevel != "super_admin" {
-		t.Fatalf("expected allowlisted owner to get super_admin, got %s", adminUser.ContributorLevel)
+	if adminUser.ContributorLevel != "new" {
+		t.Fatalf("signup must not grant roles, got %s", adminUser.ContributorLevel)
 	}
-	opsCookie, opsUser := registerUser(t, srv2, "Ops", "ops@example.com", "strong-pass-123")
-	if opsUser.ContributorLevel != "super_admin" {
-		t.Fatalf("expected allowlisted ops to get super_admin, got %s", opsUser.ContributorLevel)
+	opsCookie, _ := registerUser(t, srv2, "Ops", "ops@example.com", "strong-pass-123")
+	for _, email := range []string{"owner@example.com", "ops@example.com"} {
+		if _, err := st2.PromoteUser(email, "super_admin"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	modCookie, _ := registerUser(t, srv2, "Mod", "mod@example.com", "strong-pass-123")
 	if _, err := st2.PromoteUser("mod@example.com", "moderator"); err != nil {
@@ -491,11 +493,10 @@ func TestDPDPExportAndAccountDeletion(t *testing.T) {
 }
 
 func TestAdminPortalRBACAndManagement(t *testing.T) {
-	t.Setenv("SUPER_ADMIN_EMAILS", "admin@example.com")
 	srv, _, st := newTestServerWithStore(t)
 	modCookie, modUser := registerUser(t, srv, "Admin", "admin@example.com", "strong-pass-123")
-	if modUser.ContributorLevel != "super_admin" {
-		t.Fatalf("expected allowlisted admin to get super_admin, got %s", modUser.ContributorLevel)
+	if _, err := st.PromoteUser("admin@example.com", "super_admin"); err != nil {
+		t.Fatal(err)
 	}
 	userCookie, regUser := registerUser(t, srv, "Member", "member@example.com", "strong-pass-123")
 	// Promote member to moderator — must STILL get 403 on all /api/admin/* endpoints.
