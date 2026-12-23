@@ -46,9 +46,16 @@ func TestSearchHinglishAndDevanagari(t *testing.T) {
 		if r.Slug == "masala-omelette" {
 			foundEgg = true
 		}
+		// "anda" (egg) must not match inside "kanda" (onion).
+		if r.Slug == "dal-tadka" || r.Slug == "kanda-poha" || r.Slug == "jeera-rice" {
+			t.Fatalf("'anda' should not match %s", r.Slug)
+		}
 	}
 	if !foundEgg {
 		t.Fatal("expected 'anda' to match masala-omelette")
+	}
+	if res := search.SearchRecipes(recipes, ingMap, "pan"); len(res) == 0 || res[0].Slug != "paneer-bhurji" {
+		t.Fatalf("expected typing 'pan' to find paneer-bhurji first, got %+v", res)
 	}
 
 	if search.Normalise("Jeera") != search.Normalise("jira") {

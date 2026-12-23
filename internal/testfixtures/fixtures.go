@@ -4,8 +4,8 @@ package testfixtures
 
 import "github.com/dhawalhost/phodnidiaries/internal/model"
 
-func fptr(v float64) *float64 { return &v }
-func iptr(v int) *int { return &v }
+func fptr(v float64) *float64     { return &v }
+func iptr(v int) *int             { return &v }
 func tptr(en, hi string) *model.T { t := model.T{EN: en, HI: hi}; return &t }
 
 func Ingredients() []model.Ingredient {
@@ -79,7 +79,7 @@ func Recipes() []model.Recipe {
 			Slug: "kanda-poha", Title: model.T{EN: "Kanda Poha", HI: "कांदा पोहा"}, Description: model.T{EN: "Maharashtra's favourite breakfast: soft poha with onion, peanuts and a mustard-curry leaf phodni. Ready in 20 minutes.", HI: "महाराष्ट्र का पसंदीदा नाश्ता: प्याज़, मूंगफली और राई-करी पत्ते की फोडणी वाला नरम पोहा। 20 मिनट में तैयार।"}, Region: model.T{EN: "Maharashtrian", HI: "महाराष्ट्रीयन"},
 			Meal: []string{"breakfast", "snack"}, Difficulty: 1, PrepMin: 8, CookMin: 12, BaseServings: 2,
 			Author: "Phodni Diaries", Rating: 0, RatingCount: 0, Status: "published", Version: 1,
-			Art: model.DishArt{Kind: "plate", Color: "#F2C94C", Accent: "#3E7B3A"},
+			Art:      model.DishArt{Kind: "plate", Color: "#F2C94C", Accent: "#3E7B3A"},
 			Utensils: []model.T{model.T{EN: "Kadhai or wide pan with a lid", HI: "ढक्कन वाली कढ़ाई या चौड़ा पैन"}, model.T{EN: "Strainer (chhalni)", HI: "छलनी"}}, BeforeYouStart: []model.T{model.T{EN: "Use thick poha; thin poha turns mushy", HI: "मोटा पोहा लें; पतला पोहा गीला हो जाता है"}, model.T{EN: "Finely chop the onion, slit the green chillies", HI: "प्याज़ बारीक काटें, हरी मिर्च बीच से चीर लें"}},
 			Groups: []model.IngredientGroup{
 				{Name: model.T{EN: "Poha", HI: "पोहा"}, Items: []model.RecipeItem{
@@ -118,7 +118,7 @@ func Recipes() []model.Recipe {
 			Slug: "dal-tadka", Title: model.T{EN: "Dal Tadka", HI: "दाल तड़का"}, Description: model.T{EN: "Everyday toor dal finished with a garlic and cumin tadka. The first dal most families teach.", HI: "रोज़ की तूर दाल, लहसुन और जीरे के तड़के के साथ। ज़्यादातर घरों में सिखाई जाने वाली पहली दाल।"}, Region: model.T{EN: "North Indian", HI: "उत्तर भारतीय"},
 			Meal: []string{"lunch", "dinner"}, Difficulty: 1, PrepMin: 25, CookMin: 30, BaseServings: 4,
 			Author: "Phodni Diaries", Rating: 0, RatingCount: 0, Status: "published", Version: 1,
-			Art: model.DishArt{Kind: "bowl", Color: "#E9B23A", Accent: "#B33A2B"},
+			Art:      model.DishArt{Kind: "bowl", Color: "#E9B23A", Accent: "#B33A2B"},
 			Utensils: []model.T{model.T{EN: "Pressure cooker (3 litre)", HI: "प्रेशर कुकर (3 लीटर)"}, model.T{EN: "Small kadhai or pan for the tadka", HI: "तड़के के लिए छोटी कढ़ाई या पैन"}, model.T{EN: "Ladle or whisk", HI: "करछी या व्हिस्क"}}, BeforeYouStart: []model.T{model.T{EN: "Rinse the dal and soak it for 20 minutes", HI: "दाल धोकर 20 मिनट भिगो दें"}, model.T{EN: "Finely chop the onion and tomato", HI: "प्याज़ और टमाटर बारीक काट लें"}, model.T{EN: "Thinly slice the garlic and slit the green chilli", HI: "लहसुन पतला काटें और हरी मिर्च बीच से चीर लें"}},
 			Groups: []model.IngredientGroup{
 				{Name: model.T{EN: "For the dal", HI: "दाल के लिए"}, Items: []model.RecipeItem{
@@ -157,7 +157,7 @@ func Recipes() []model.Recipe {
 			Slug: "jeera-rice", Title: model.T{EN: "Jeera Rice", HI: "जीरा राइस"}, Description: model.T{EN: "Fluffy basmati rice with ghee and cumin. Every grain separate, made in a pot without a cooker.", HI: "घी और जीरे वाला खिला-खिला बासमती चावल। हर दाना अलग, बिना कुकर के पतीले में।"}, Region: model.T{EN: "North Indian", HI: "उत्तर भारतीय"},
 			Meal: []string{"lunch", "dinner"}, Difficulty: 1, PrepMin: 25, CookMin: 20, BaseServings: 3,
 			Author: "Phodni Diaries", Rating: 0, RatingCount: 0, Status: "published", Version: 1,
-			Art: model.DishArt{Kind: "plate", Color: "#F3E6C4", Accent: "#6B4E2E"},
+			Art:      model.DishArt{Kind: "plate", Color: "#F3E6C4", Accent: "#6B4E2E"},
 			Utensils: []model.T{model.T{EN: "Heavy-bottomed pot with a tight lid", HI: "मोटे तले वाला पतीला और कसकर बंद होने वाला ढक्कन"}, model.T{EN: "Strainer", HI: "छलनी"}, model.T{EN: "Fork", HI: "काँटा (फ़ोर्क)"}}, BeforeYouStart: []model.T{model.T{EN: "Measure the rice and water with the same cup", HI: "चावल और पानी एक ही कप से नापें"}, model.T{EN: "Keep the lid ready; you won't open it while the rice cooks", HI: "ढक्कन तैयार रखें; चावल पकते समय उसे नहीं खोलना है"}},
 			Groups: []model.IngredientGroup{
 				{Name: model.T{EN: "Ingredients", HI: "सामग्री"}, Items: []model.RecipeItem{
@@ -186,7 +186,7 @@ func Recipes() []model.Recipe {
 			Slug: "paneer-bhurji", Title: model.T{EN: "Paneer Bhurji", HI: "पनीर भुर्जी"}, Description: model.T{EN: "Crumbled paneer cooked quickly with onion, tomato and spices. High in protein, done in 20 minutes.", HI: "प्याज़, टमाटर और मसालों के साथ जल्दी पकाया हुआ चूरा किया पनीर। प्रोटीन से भरपूर, 20 मिनट में तैयार।"}, Region: model.T{EN: "Punjabi", HI: "पंजाबी"},
 			Meal: []string{"breakfast", "lunch", "dinner"}, Difficulty: 1, PrepMin: 8, CookMin: 12, BaseServings: 2,
 			Author: "Phodni Diaries", Rating: 0, RatingCount: 0, Status: "published", Version: 1,
-			Art: model.DishArt{Kind: "pan", Color: "#F6E3B4", Accent: "#C0392B"},
+			Art:      model.DishArt{Kind: "pan", Color: "#F6E3B4", Accent: "#C0392B"},
 			Utensils: []model.T{model.T{EN: "Kadhai or non-stick pan", HI: "कढ़ाई या नॉन-स्टिक पैन"}}, BeforeYouStart: []model.T{model.T{EN: "Crumble the paneer with your fingers into small bits", HI: "पनीर को उँगलियों से छोटे टुकड़ों में मसल लें"}, model.T{EN: "Finely chop the onion, tomato and green chilli; grate the ginger", HI: "प्याज़, टमाटर और हरी मिर्च बारीक काटें; अदरक कद्दूकस करें"}},
 			Groups: []model.IngredientGroup{
 				{Name: model.T{EN: "Ingredients", HI: "सामग्री"}, Items: []model.RecipeItem{
@@ -220,7 +220,7 @@ func Recipes() []model.Recipe {
 			Slug: "masala-omelette", Title: model.T{EN: "Masala Omelette", HI: "मसाला ऑमलेट"}, Description: model.T{EN: "Two eggs whisked with onion, tomato, chilli and coriander. The first thing most people learn to cook.", HI: "प्याज़, टमाटर, मिर्च और धनिये के साथ फेंटे हुए दो अंडे। ज़्यादातर लोग सबसे पहले यही बनाना सीखते हैं।"}, Region: model.T{EN: "All India", HI: "पूरे भारत में"},
 			Meal: []string{"breakfast", "snack"}, Difficulty: 1, PrepMin: 5, CookMin: 5, BaseServings: 1,
 			Author: "Phodni Diaries", Rating: 0, RatingCount: 0, Status: "published", Version: 1,
-			Art: model.DishArt{Kind: "pan", Color: "#F7D774", Accent: "#3E7B3A"},
+			Art:      model.DishArt{Kind: "pan", Color: "#F7D774", Accent: "#3E7B3A"},
 			Utensils: []model.T{model.T{EN: "Non-stick pan (about 8 inch)", HI: "नॉन-स्टिक पैन (लगभग 8 इंच)"}, model.T{EN: "Bowl and fork for whisking", HI: "फेंटने के लिए कटोरा और काँटा"}, model.T{EN: "Flat spatula", HI: "चपटा पलटा"}}, BeforeYouStart: []model.T{model.T{EN: "Chop the onion, tomato, chilli and coriander very finely", HI: "प्याज़, टमाटर, मिर्च और धनिया बहुत बारीक काटें"}},
 			Groups: []model.IngredientGroup{
 				{Name: model.T{EN: "Ingredients", HI: "सामग्री"}, Items: []model.RecipeItem{
@@ -250,7 +250,7 @@ func Recipes() []model.Recipe {
 			Slug: "chicken-curry", Title: model.T{EN: "Home-style Chicken Curry", HI: "घर जैसा चिकन करी"}, Description: model.T{EN: "Chicken in an onion-tomato gravy, the way it's made at home on a Sunday. No cream, no fuss.", HI: "प्याज़-टमाटर की ग्रेवी में चिकन, जैसा घर पर रविवार को बनता है। बिना क्रीम, बिना झंझट।"}, Region: model.T{EN: "North Indian", HI: "उत्तर भारतीय"},
 			Meal: []string{"lunch", "dinner"}, Difficulty: 2, PrepMin: 30, CookMin: 45, BaseServings: 4,
 			Author: "Phodni Diaries", Rating: 0, RatingCount: 0, Status: "published", Version: 1,
-			Art: model.DishArt{Kind: "bowl", Color: "#B5542C", Accent: "#3E7B3A"},
+			Art:      model.DishArt{Kind: "bowl", Color: "#B5542C", Accent: "#3E7B3A"},
 			Utensils: []model.T{model.T{EN: "Heavy kadhai or pot with a lid", HI: "ढक्कन वाली भारी कढ़ाई या पतीला"}, model.T{EN: "Bowl for marinating", HI: "मैरिनेट करने के लिए कटोरा"}}, BeforeYouStart: []model.T{model.T{EN: "Thinly slice the onions; finely chop the tomatoes", HI: "प्याज़ पतले-पतले काटें; टमाटर बारीक काटें"}, model.T{EN: "Keep raw chicken on a separate board and wash your hands after touching it", HI: "कच्चे चिकन के लिए अलग चॉपिंग बोर्ड रखें और छूने के बाद हाथ धोएँ"}},
 			Groups: []model.IngredientGroup{
 				{Name: model.T{EN: "To marinate", HI: "मैरिनेट करने के लिए"}, Items: []model.RecipeItem{
