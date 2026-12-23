@@ -54,6 +54,22 @@ Every user can pick their own import engine without touching server secrets:
 - **My CLI (localhost only)**: Set `ENABLE_LOCAL_CLI=true` when running on your own machine to invoke allowlisted local CLIs on `PATH` (`claude`, `gemini`, `cursor-agent`, `agy`, `grok`). Disabled by default in cloud production.
 - **CLI / Chat JSON bridge (works everywhere)**: On the Add screen, tap **CLI / Chat JSON → Copy prompt for my CLI**, run it in any CLI or chat app, and paste the returned JSON back. Go still handles all ingredient matching, nutrition math, food-safety rules, and duplicate checks.
 
+## Admin accounts
+
+Signing up never grants a role. To make yourself super admin, register in the app, then run on the server:
+
+```bash
+./bin/phodni promote you@example.com super_admin
+```
+
+After that, roles can be managed from the admin portal (`/en/admin`).
+
+## Security notes
+
+- **Links people paste are fetched safely.** Recipe links and custom AI base URLs can only reach public internet addresses, never `localhost`, private networks or cloud metadata (`internal/netguard`). For local development with something like Ollama on your machine, set `ALLOW_PRIVATE_URLS=true`; never set it in production.
+- **Local CLI mode runs in a sandbox of sorts.** Imported recipe text is untrusted, so CLIs run in an empty temporary folder without server secrets in their environment, and Claude runs with no tools (`--tools "" --strict-mcp-config`). Keep this mode for your own imports on your own machine.
+- **Migrations run on plain PostgreSQL and on Supabase.** Supabase-only policies are created only when Supabase's `authenticated` role and `auth.uid()` exist.
+
 ## Testing
 
 ```bash
