@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { BottomNav } from "./components/BottomNav";
 import { Logo } from "./components/Logo";
@@ -9,15 +9,25 @@ import { AppProvider } from "./lib/AppContext";
 import { useApp } from "./lib/AppContext";
 import { href, isLang, t, tx } from "./lib/i18n";
 import type { Lang } from "./lib/types";
-import { AddPage } from "./pages/AddPage";
-import { AdminPage } from "./pages/AdminPage";
 import { CookPage } from "./pages/CookPage";
 import { HomePage } from "./pages/HomePage";
-import { LegalPage } from "./pages/LegalPage";
-import { ProfilePage } from "./pages/ProfilePage";
 import { RecipePage } from "./pages/RecipePage";
 import { SavedPage } from "./pages/SavedPage";
 import { SearchPage } from "./pages/SearchPage";
+
+// Screens most visitors never open load only when needed, keeping the first download small.
+const AddPage = lazy(() => import("./pages/AddPage").then((m) => ({ default: m.AddPage })));
+const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
+const LegalPage = lazy(() => import("./pages/LegalPage").then((m) => ({ default: m.LegalPage })));
+const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+
+function PageLoading() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-live="polite">
+      <span className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-chilli" />
+    </div>
+  );
+}
 
 function EditorialFooter({ lang }: { lang: Lang }) {
   return (
@@ -84,7 +94,7 @@ function Shell({ children, fullScreen = false }: { children: (lang: Lang) => Rea
   if (fullScreen) {
     return (
       <>
-        {children(lang)}
+        <Suspense fallback={<PageLoading />}>{children(lang)}</Suspense>
         <AuthModal lang={lang} />
       </>
     );
@@ -96,7 +106,7 @@ function Shell({ children, fullScreen = false }: { children: (lang: Lang) => Rea
       <AnnouncementBanner lang={lang} />
       <PwaBar lang={lang} />
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pb-8">
-        {children(lang)}
+        <Suspense fallback={<PageLoading />}>{children(lang)}</Suspense>
       </main>
       <EditorialFooter lang={lang} />
       <BottomNav lang={lang} />
