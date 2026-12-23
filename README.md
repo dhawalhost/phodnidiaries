@@ -59,8 +59,10 @@ Every user can pick their own import engine without touching server secrets:
 Signing up never grants a role. To make yourself super admin, register in the app, then run on the server:
 
 ```bash
-./bin/phodni promote you@example.com super_admin
+make promote EMAIL=you@example.com
 ```
+
+This loads `.env` itself and works while the server is running; your role changes on the next page load. Pass `ROLE=moderator` (or `trusted`, `contributor`, `new`) to set a different role. Without `make`, load `.env` first: `set -a; . ./.env; set +a; ./bin/phodni promote you@example.com super_admin`.
 
 After that, roles can be managed from the admin portal (`/en/admin`).
 

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build build-pi test run run-local run-hotswap bridge dev dev-go dev-web deploy-ui migrate db-up db-down
+.PHONY: help build build-pi test run run-local run-hotswap bridge dev dev-go dev-web deploy-ui migrate promote db-up db-down
 
 UI_RELEASES_DIR ?= /tmp/phodni-ui/releases
 UI_CURRENT_LINK ?= /tmp/phodni-ui/current
@@ -55,6 +55,10 @@ dev: ## Run Go backend (:8080) and Vite HMR (:5173) together (Ctrl+C stops both)
 
 migrate: ## Load .env and run idempotent SQL migrations
 	@$(ENV_LOAD); go run ./cmd/phodni migrate
+
+promote: ## Load .env and set a user's role: make promote EMAIL=you@example.com [ROLE=super_admin]
+	@if [ -z "$(EMAIL)" ]; then echo "usage: make promote EMAIL=you@example.com [ROLE=super_admin|moderator|trusted|contributor|new]"; exit 2; fi
+	@$(ENV_LOAD); go run ./cmd/phodni promote "$(EMAIL)" "$(or $(ROLE),super_admin)"
 
 db-up: ## Start local Docker Postgres 16
 	docker compose up -d

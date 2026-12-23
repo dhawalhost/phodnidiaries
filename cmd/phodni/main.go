@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log"
 	"net/http"
@@ -56,6 +57,9 @@ func main() {
 			log.Fatal("usage: phodni promote <email> <new|contributor|trusted|moderator|super_admin>")
 		}
 		u, err := pgStore.PromoteUser(os.Args[2], os.Args[3])
+		if errors.Is(err, store.ErrNotFound) {
+			log.Fatalf("promote failed: no account with email %q. Sign up in the app first, then run this again.", os.Args[2])
+		}
 		if err != nil {
 			log.Fatalf("promote failed: %v", err)
 		}
