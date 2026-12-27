@@ -308,6 +308,8 @@ export type SponsorItem = {
   cta: T;
   targetUrl: string;
   placement: AdPlacement;
+  /** Brand category, checked against the blocked categories in Ads settings. */
+  category?: string;
   recipeSlug?: string;
   activeFrom: string;
   activeUntil?: string;
@@ -320,6 +322,8 @@ export type PublicAdsConfig = {
   amazonAffiliateTag?: string;
   slots: AdSlotConfig[];
   sponsors: SponsorItem[];
+  /** At most one feed ad per this many recipe cards. */
+  maxFeedFrequency?: number;
 };
 
 export type PolicySection = {

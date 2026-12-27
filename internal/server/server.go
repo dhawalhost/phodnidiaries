@@ -504,15 +504,29 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	req.Recipe.Author = u.DisplayName
+	serverWarnings, serverDups := s.pipeline.ReviewChecks(req.Recipe)
+	warnings := mergeWarnings(req.SafetyWarnings, serverWarnings)
+	dups := mergeDuplicates(req.Duplicates, serverDups)
+	threshold := s.store.GetSettings().Site.AutoPublishThreshold
+	autoPublish := s.canAutoPublish(u, threshold) && len(warnings) == 0 && len(dups) == 0
+
 	sub := s.store.CreateSubmission(model.Submission{
 		Recipe:         req.Recipe,
 		AuthorID:       u.ID,
 		AuthorName:     u.DisplayName,
 		Status:         "in_review",
-		SafetyWarnings: req.SafetyWarnings,
-		Duplicates:     req.Duplicates,
+		SafetyWarnings: warnings,
+		Duplicates:     dups,
 		Flags:          req.Flags,
 	})
+	if autoPublish {
+		note := "Published automatically: trusted contributor, safety and duplicate checks passed."
+		if published, err := s.store.ModerateSubmission(sub.ID, "publish", note, "Auto-publish"); err == nil {
+			sub = published
+			s.store.RecordAuditLog(u.ID, u.DisplayName, "submission.auto_published", published.Recipe.Slug, note)
+			s.maybePromoteContributor(u.ID)
+		}
+	}
 	writeJSON(w, http.StatusCreated, sub)
 }
 
@@ -765,6 +779,9 @@ func (s *Server) handleModerateSubmission(w http.ResponseWriter, r *http.Request
 		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if sub.Status == "published" {
+		s.maybePromoteContributor(sub.AuthorID)
 	}
 	writeJSON(w, http.StatusOK, sub)
 }

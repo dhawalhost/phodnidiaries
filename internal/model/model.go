@@ -365,17 +365,19 @@ type AdSlot struct {
 
 // Sponsor represents a direct brand sponsorship or house placement.
 type Sponsor struct {
-	ID            string     `json:"id"`
-	BrandName     string     `json:"brandName"`
-	CampaignLabel string     `json:"campaignLabel"`
-	Tagline       T          `json:"tagline"`
-	CTA           T          `json:"cta"`
-	TargetURL     string     `json:"targetUrl"`
-	Placement     string     `json:"placement"` // feed | recipe_after_ingredients | recipe_before_community
-	RecipeSlug    string     `json:"recipeSlug,omitempty"`
-	ActiveFrom    time.Time  `json:"activeFrom"`
-	ActiveUntil   *time.Time `json:"activeUntil,omitempty"`
-	IsActive      bool       `json:"isActive"`
+	ID            string `json:"id"`
+	BrandName     string `json:"brandName"`
+	CampaignLabel string `json:"campaignLabel"`
+	Tagline       T      `json:"tagline"`
+	CTA           T      `json:"cta"`
+	TargetURL     string `json:"targetUrl"`
+	Placement     string `json:"placement"` // feed | recipe_after_ingredients | recipe_before_community
+	// Category of the brand (e.g. "spices", "kitchen-appliances"), checked against Ads.BlockedCategories.
+	Category    string     `json:"category"`
+	RecipeSlug  string     `json:"recipeSlug,omitempty"`
+	ActiveFrom  time.Time  `json:"activeFrom"`
+	ActiveUntil *time.Time `json:"activeUntil,omitempty"`
+	IsActive    bool       `json:"isActive"`
 }
 
 // PolicySection is one headed block inside a bilingual policy document.
@@ -414,6 +416,8 @@ type PublicAdsConfig struct {
 	AmazonAffiliateTag string    `json:"amazonAffiliateTag,omitempty"`
 	Slots              []AdSlot  `json:"slots"`
 	Sponsors           []Sponsor `json:"sponsors"`
+	// MaxFeedFrequency is the number of recipe cards between feed ads (at most one ad per N cards).
+	MaxFeedFrequency int `json:"maxFeedFrequency"`
 }
 
 // SuggestionItem is a search autocomplete suggestion.

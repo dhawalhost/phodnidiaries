@@ -544,7 +544,7 @@ func TestAdminPortalRBACAndManagement(t *testing.T) {
 
 	// Moderator can update settings -> immediately reflected in /ads.txt and /api/bootstrap.
 	settingsBody := []byte(`{
-		"ai": {"dailyImportLimit": 35, "defaultProvider": "deterministic", "anthropicModel": "claude-3-5-haiku-latest", "geminiModel": "gemini-2.0-flash", "enableLocalCli": false, "allowByok": true, "maintenanceMode": false},
+		"ai": {"dailyImportLimit": 35, "defaultProvider": "deterministic", "anthropicModel": "claude-haiku-5-5", "geminiModel": "gemini-3.5-flash-lite", "enableLocalCli": false, "allowByok": true, "maintenanceMode": false},
 		"ads": {"enabled": true, "adsensePublisherId": "ca-pub-1234567890123456", "adsTxtExtra": "", "amazonAffiliateTag": "phodni-21", "blockedCategories": ["gambling"], "maxFeedFrequency": 8},
 		"site": {"grievanceEmail": "privacy@phodni.in", "supportEmail": "help@phodni.in", "announcementEn": "Welcome beta cooks", "announcementHi": "स्वागत है", "registrationOpen": true, "autoPublishThreshold": 3}
 	}`)
@@ -567,7 +567,7 @@ func TestAdminPortalRBACAndManagement(t *testing.T) {
 	}
 
 	// Create -> update -> delete sponsor.
-	spBody := []byte(`{"brandName":"DesiGhee Co","campaignLabel":"Pure A2 Ghee","tagline":{"en":"Wood-churned","hi":"शुद्ध घी"},"cta":{"en":"Explore","hi":"देखें"},"targetUrl":"https://example.com/ghee","placement":"feed","isActive":true}`)
+	spBody := []byte(`{"brandName":"DesiGhee Co","campaignLabel":"Pure A2 Ghee","tagline":{"en":"Wood-churned","hi":"शुद्ध घी"},"cta":{"en":"Explore","hi":"देखें"},"targetUrl":"https://example.com/ghee","placement":"feed","category":"Dairy","isActive":true}`)
 	spRec := httptest.NewRecorder()
 	srv.ServeHTTP(spRec, authedReq(http.MethodPost, "/api/admin/ads/sponsors", spBody, modCookie))
 	if spRec.Code != http.StatusCreated {
@@ -583,10 +583,39 @@ func TestAdminPortalRBACAndManagement(t *testing.T) {
 		t.Fatalf("missing sponsor id in response: %s", spRec.Body.String())
 	}
 	updSpRec := httptest.NewRecorder()
-	srv.ServeHTTP(updSpRec, authedReq(http.MethodPut, "/api/admin/ads/sponsors/"+spResp.Sponsor.ID, []byte(`{"brandName":"DesiGhee Co","campaignLabel":"Festive Ghee","targetUrl":"https://example.com/ghee","placement":"feed","isActive":false}`), modCookie))
+	srv.ServeHTTP(updSpRec, authedReq(http.MethodPut, "/api/admin/ads/sponsors/"+spResp.Sponsor.ID, []byte(`{"brandName":"DesiGhee Co","campaignLabel":"Festive Ghee","targetUrl":"https://example.com/ghee","placement":"feed","category":"dairy","isActive":false}`), modCookie))
 	if updSpRec.Code != http.StatusOK {
 		t.Fatalf("update sponsor failed: code=%d body=%s", updSpRec.Code, updSpRec.Body.String())
 	}
+	// Blocked categories are enforced: refused on create, and hidden if blocked later.
+	blockedRec := httptest.NewRecorder()
+	srv.ServeHTTP(blockedRec, authedReq(http.MethodPost, "/api/admin/ads/sponsors", []byte(`{"brandName":"LuckyBet","targetUrl":"https://example.com/bet","placement":"feed","category":"Gambling","isActive":true}`), modCookie))
+	if blockedRec.Code != http.StatusBadRequest || !strings.Contains(blockedRec.Body.String(), "blocked") {
+		t.Fatalf("blocked category should be refused: code=%d body=%s", blockedRec.Code, blockedRec.Body.String())
+	}
+	if !strings.Contains(bootRec.Body.String(), `"maxFeedFrequency":8`) {
+		t.Fatalf("bootstrap should expose maxFeedFrequency: %s", bootRec.Body.String())
+	}
+	spiceRec := httptest.NewRecorder()
+	srv.ServeHTTP(spiceRec, authedReq(http.MethodPost, "/api/admin/ads/sponsors", []byte(`{"brandName":"Spice House","targetUrl":"https://example.com/spice","placement":"feed","category":"spices","isActive":true}`), modCookie))
+	if spiceRec.Code != http.StatusCreated {
+		t.Fatalf("create spice sponsor failed: %d %s", spiceRec.Code, spiceRec.Body.String())
+	}
+	bootHas := func() bool {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil))
+		return strings.Contains(rec.Body.String(), "Spice House")
+	}
+	if !bootHas() {
+		t.Fatal("active spices sponsor should be public")
+	}
+	blockSpices := strings.Replace(string(settingsBody), `"blockedCategories": ["gambling"]`, `"blockedCategories": ["gambling", "spices"]`, 1)
+	rec2 := httptest.NewRecorder()
+	srv.ServeHTTP(rec2, authedReq(http.MethodPut, "/api/admin/settings", []byte(blockSpices), modCookie))
+	if rec2.Code != http.StatusOK || bootHas() {
+		t.Fatalf("sponsor in a newly blocked category should be hidden (save code %d)", rec2.Code)
+	}
+
 	delSpRec := httptest.NewRecorder()
 	srv.ServeHTTP(delSpRec, authedReq(http.MethodDelete, "/api/admin/ads/sponsors/"+spResp.Sponsor.ID, nil, modCookie))
 	if delSpRec.Code != http.StatusOK {
@@ -611,5 +640,71 @@ func TestAdminPortalRBACAndManagement(t *testing.T) {
 	srv.ServeHTTP(audRec, authedReq(http.MethodGet, "/api/admin/audit", nil, modCookie))
 	if audRec.Code != http.StatusOK || !strings.Contains(audRec.Body.String(), "policy.updated") {
 		t.Fatalf("audit log missing expected entries: code=%d body=%s", audRec.Code, audRec.Body.String())
+	}
+}
+
+func TestAutoPublishAndContributorLevels(t *testing.T) {
+	srv, _, st := newTestServerWithStore(t)
+	cookie, author := registerUser(t, srv, "Meena", "meena@example.com", "strong-pass-123")
+	modCookie, _ := registerUser(t, srv, "Mod", "mod2@example.com", "strong-pass-123")
+	if _, err := st.PromoteUser("mod2@example.com", "moderator"); err != nil {
+		t.Fatal(err)
+	}
+	submit := func(title string, extra string) map[string]any {
+		body := []byte(`{"recipe":{"slug":"","title":{"en":"` + title + `","hi":"` + title + `"},"baseServings":2,"groups":[{"name":{"en":"Main","hi":"मुख्य"},"items":[{"ing":"basmati-rice","qty":1,"unit":"cup"}]}],"steps":[{"text":{"en":"Cook it well.","hi":"अच्छे से पकाएँ।"}}]}` + extra + `}`)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, authedReq(http.MethodPost, "/api/submissions", body, cookie))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("submit %s: %d %s", title, rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out
+	}
+	approve := func(id string) {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, authedReq(http.MethodPost, "/api/moderation/submissions/"+id, []byte(`{"action":"publish"}`), modCookie))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("approve: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	// Default threshold is 3: the first three wait for a moderator.
+	for i, title := range []string{"Aunty Tomato Rice One", "Aunty Lemon Rice Two", "Aunty Curd Rice Three"} {
+		sub := submit(title, "")
+		if sub["status"] != "in_review" {
+			t.Fatalf("submission %d should wait for review, got %v", i+1, sub["status"])
+		}
+		approve(sub["id"].(string))
+	}
+	level := func() string {
+		for _, u := range st.ListUsers() {
+			if u.ID == author.ID {
+				return u.ContributorLevel
+			}
+		}
+		return ""
+	}
+	if got := level(); got != "contributor" {
+		t.Fatalf("after 3 published recipes level = %q, want contributor", got)
+	}
+
+	// The fourth (a different dish, so not a duplicate) publishes straight away...
+	fourth := []byte(`{"recipe":{"slug":"","title":{"en":"Meena's Paneer Tikka","hi":"पनीर टिक्का"},"baseServings":2,"groups":[{"name":{"en":"Main","hi":"मुख्य"},"items":[{"ing":"paneer","qty":200,"unit":"g"},{"ing":"curd","qty":3,"unit":"tbsp"}]}],"steps":[{"text":{"en":"Marinate and grill until golden.","hi":"मैरिनेट करके सुनहरा होने तक सेकें।"}}]}}`)
+	frec := httptest.NewRecorder()
+	srv.ServeHTTP(frec, authedReq(http.MethodPost, "/api/submissions", fourth, cookie))
+	var fsub map[string]any
+	_ = json.Unmarshal(frec.Body.Bytes(), &fsub)
+	if fsub["status"] != "published" {
+		t.Fatalf("4th submission should auto-publish, got %v (dups %v, warnings %v)", fsub["status"], fsub["duplicates"], fsub["safetyWarnings"])
+	}
+	// ...unless the server's own safety check finds something, whatever the browser sent.
+	unsafe := []byte(`{"recipe":{"slug":"","title":{"en":"Slow Cooker Rajma","hi":"राजमा"},"baseServings":2,"groups":[{"name":{"en":"Main","hi":"मुख्य"},"items":[{"ing":"rajma","qty":1,"unit":"cup"}]}],"steps":[{"text":{"en":"Soak rajma and slow cook for 8 hours.","hi":"राजमा भिगोकर 8 घंटे धीमी आँच पर पकाएँ।"}}]},"safetyWarnings":[]}`)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedReq(http.MethodPost, "/api/submissions", unsafe, cookie))
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["status"] != "in_review" {
+		t.Fatalf("recipe with a server-side safety warning must wait for review, got %v (warnings %v)", out["status"], out["safetyWarnings"])
 	}
 }

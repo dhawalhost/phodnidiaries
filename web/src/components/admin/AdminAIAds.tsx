@@ -288,6 +288,7 @@ export function AdminAdsTab({
   const [newTagHI, setNewTagHI] = useState("");
   const [newUrl, setNewUrl] = useState("");
   const [newPlacement, setNewPlacement] = useState<AdPlacement>("feed");
+  const [newCategory, setNewCategory] = useState("");
   const [creatingSp, setCreatingSp] = useState(false);
 
   async function saveGlobalAds(e: React.FormEvent) {
@@ -333,9 +334,11 @@ export function AdminAdsTab({
         cta: { en: "Learn more", hi: "अधिक जानें" },
         targetUrl: newUrl,
         placement: newPlacement,
+        category: newCategory,
         isActive: true,
       });
       setNewBrand("");
+      setNewCategory("");
       setNewCampaign("");
       setNewTagEN("");
       setNewTagHI("");
@@ -432,6 +435,9 @@ export function AdminAdsTab({
               placeholder="gambling, alcohol, miracle-weight-loss"
               className="h-10 w-full rounded-lg border border-line-strong bg-cream px-3 text-sm text-ink"
             />
+            <span className="block text-xs text-ink-soft">
+              Direct sponsors in these categories can't be added and stop showing. For AdSense, block the same categories in your AdSense account too.
+            </span>
           </label>
         </div>
 
@@ -574,6 +580,21 @@ export function AdminAdsTab({
               placeholder="Tagline (HI)"
               className="h-9 rounded-lg border border-line-strong bg-paper px-3 text-sm text-ink"
             />
+            <input
+              type="text"
+              required
+              list="sponsor-categories"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+              placeholder="Category (e.g. spices, dairy)"
+              aria-label="Sponsor category"
+              className="h-9 rounded-lg border border-line-strong bg-paper px-3 text-sm text-ink"
+            />
+            <datalist id="sponsor-categories">
+              {["spices", "dairy", "flour-and-grains", "cooking-oil", "kitchen-appliances", "cookware", "grocery-delivery", "packaged-food", "health-and-wellness", "other"].map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
             <select
               value={newPlacement}
               onChange={(e) => setNewPlacement(e.target.value as AdPlacement)}
@@ -601,7 +622,7 @@ export function AdminAdsTab({
                   {sp.brandName} · <span className="font-normal text-ink-soft">{sp.campaignLabel}</span>
                 </p>
                 <p className="font-mono-num text-xs text-ink-soft">
-                  {sp.placement} · {sp.targetUrl}
+                  {sp.placement} · {sp.category || "no category"} · {sp.targetUrl}
                 </p>
               </div>
               <div className="flex gap-2">
