@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DishArt } from "../components/DishArt";
 import { Icon } from "../components/Icon";
@@ -18,7 +18,8 @@ import { mainIngredients } from "../lib/search";
 import type { Lang } from "../lib/types";
 
 export function HomePage({ lang }: { lang: Lang }) {
-  const { recipes, ingMap, loading, error } = useApp();
+  const { recipes, ingMap, loading, error, ads } = useApp();
+  const feedEvery = Math.min(20, Math.max(4, ads.maxFeedFrequency ?? 8));
   const navigate = useNavigate();
   const [heroQuery, setHeroQuery] = useState("");
   const [pantryPick, setPantryPick] = useState<string[]>([]);
@@ -374,8 +375,16 @@ export function HomePage({ lang }: { lang: Lang }) {
           </span>
         </div>
         <div className="mt-7 grid gap-5 lg:grid-cols-2">
-          {recipes.map((r) => (
-            <RecipeCard key={r.slug} recipe={r} lang={lang} variant="ledger" wide />
+          {recipes.map((r, i) => (
+            <Fragment key={r.slug}>
+              <RecipeCard recipe={r} lang={lang} variant="ledger" wide />
+              {/* At most one ad per N cards (Admin → Ads). AdSlot renders nothing when ads are off. */}
+              {(i + 1) % feedEvery === 0 && i + 1 < recipes.length && (
+                <div className="lg:col-span-2">
+                  <AdSlot lang={lang} placement="feed" />
+                </div>
+              )}
+            </Fragment>
           ))}
         </div>
       </section>

@@ -325,6 +325,48 @@ const STRINGS = {
   duplicateCheckTitle: { en: "Possible duplicate", hi: "संभावित मिलती-जुलती रेसिपी" },
   submitForReview: { en: "Submit for review", hi: "समीक्षा के लिए भेजें" },
   startOver: { en: "Start over", hi: "फिर से शुरू करें" },
+  structuringYourRecipe: { en: "Structuring your recipe.", hi: "आपकी रेसिपी व्यवस्थित कर रहे हैं।" },
+  importEngine: { en: "Import engine", hi: "इम्पोर्ट इंजन" },
+  engineByokNote: {
+    en: "Your key stays inside this browser and is never stored on the server.",
+    hi: "आपकी कुंजी इसी ब्राउज़र में रहती है और सर्वर पर कभी सेव नहीं होती।",
+  },
+  engineCliNote: {
+    en: "Connected via AI Connectors on this machine (or Local Bridge for remote servers).",
+    hi: "इस कंप्यूटर के AI कनेक्टर (या रिमोट सर्वर के लिए लोकल ब्रिज) से जुड़ा है।",
+  },
+  engineServerNote: {
+    en: "Use the My AI Subscription tab with Claude, ChatGPT, Gemini, or Grok at zero API cost.",
+    hi: "बिना API खर्च के Claude, ChatGPT, Gemini या Grok के साथ 'मेरा AI सब्सक्रिप्शन' टैब इस्तेमाल करें।",
+  },
+  kitchenStudio: { en: "Kitchen Studio", hi: "किचन स्टूडियो" },
+  importingSub: {
+    en: "Parsing quantities, checking nutrition, and aligning bilingual steps.",
+    hi: "मात्राएँ पढ़ रहे हैं, पोषण जाँच रहे हैं और दोनों भाषाओं में स्टेप्स मिला रहे हैं।",
+  },
+  editorialReview: { en: "Editorial review", hi: "संपादकीय जाँच" },
+  previewScript: { en: "Preview language", hi: "प्रीव्यू की भाषा" },
+  assumptionsToVerify: { en: "Assumptions to verify", hi: "जाँचने लायक अनुमान" },
+  pasteNotesLabel: { en: "Paste notes, WhatsApp message, or rough draft", hi: "नोट्स, व्हाट्सऐप मैसेज या कच्चा ड्राफ़्ट पेस्ट करें" },
+  photoUploadTitle: { en: "Upload a photo of the dish or recipe", hi: "डिश या रेसिपी की फ़ोटो अपलोड करें" },
+  photoNoOcrNote: {
+    en: "Reading text from photos isn't switched on yet. Type the recipe in the box below; your photo is kept as the dish picture.",
+    hi: "फ़ोटो से टेक्स्ट पढ़ना अभी चालू नहीं है। रेसिपी नीचे दिए बॉक्स में टाइप करें; आपकी फ़ोटो डिश की तस्वीर के रूप में रखी जाएगी।",
+  },
+  photoTextLabel: { en: "Recipe text from the photo", hi: "फ़ोटो वाली रेसिपी का टेक्स्ट" },
+  chooseImage: { en: "Choose image", hi: "फ़ोटो चुनें" },
+  recipeUrl: { en: "Recipe URL", hi: "रेसिपी का URL" },
+  videoUrl: { en: "YouTube or Reel URL", hi: "YouTube या रील का URL" },
+  optionalTextOrCaption: { en: "Recipe text or caption", hi: "रेसिपी का टेक्स्ट या कैप्शन" },
+  videoNeedsTextNote: {
+    en: "We can't read videos yet, so paste the description or the recipe from the video here.",
+    hi: "हम अभी वीडियो नहीं पढ़ पाते, इसलिए वीडियो का विवरण या रेसिपी यहाँ पेस्ट करें।",
+  },
+  nothingPublishedUntilReview: {
+    en: "Nothing is published until you review and approve the preview.",
+    hi: "जब तक आप प्रीव्यू जाँचकर मंज़ूरी नहीं देते, कुछ भी प्रकाशित नहीं होता।",
+  },
+  importFailed: { en: "Import failed", hi: "इम्पोर्ट पूरा नहीं हो सका" },
   instagramHint: {
     en: "We never scrape Instagram. Paste the reel caption below so we can parse it safely.",
     hi: "हम Instagram स्क्रैप नहीं करते। कृपया रील का कैप्शन नीचे पेस्ट करें।",

@@ -288,7 +288,7 @@ export function AdminSettingsTab({
             />
           </label>
           <label className="text-sm font-semibold text-ink">
-            Auto-publish threshold (published recipes)
+            Auto-publish after this many approved recipes (0 = always review)
             <input
               type="number"
               min={0}

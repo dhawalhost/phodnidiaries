@@ -54,6 +54,16 @@ Every user can pick their own import engine without touching server secrets:
 - **My CLI (localhost only)**: Set `ENABLE_LOCAL_CLI=true` when running on your own machine to invoke allowlisted local CLIs on `PATH` (`claude`, `gemini`, `cursor-agent`, `agy`, `grok`). Disabled by default in cloud production.
 - **CLI / Chat JSON bridge (works everywhere)**: On the Add screen, tap **CLI / Chat JSON → Copy prompt for my CLI**, run it in any CLI or chat app, and paste the returned JSON back. Go still handles all ingredient matching, nutrition math, food-safety rules, and duplicate checks.
 
+Default models are `claude-haiku-5-5` (Anthropic), `gemini-3.5-flash-lite` (Gemini), `gpt-6-luna` (OpenAI) and `grok-4.3` (xAI). Admins can change the Anthropic and Gemini models in **Admin → AI & Ads**; the constants live in `internal/model/ai_models.go`.
+
+What the importer can read today: pasted text, recipe websites that publish `schema.org/Recipe` data, and the caption or description you paste alongside a video link. It can't read photos (no OCR yet) or watch videos. When it can't read something it stops and says so in English and Hindi, and asks for the recipe as text, rather than inventing a recipe.
+
+## Admin settings that change behaviour
+
+- **Auto-publish threshold** (Admin → Policies & Settings): once a cook has this many approved recipes, their new submissions publish straight away, unless the server's food-safety or duplicate checks flag something. Reaching the threshold also moves them from *New* to *Contributor*. Trusted cooks, moderators and super admins always auto-publish. Set it to 0 to review everything.
+- **Feed ad frequency** (Admin → AI & Ads): at most one ad per this many recipe cards on the home page (4–20, default 8).
+- **Blocked categories** (Admin → AI & Ads): every direct sponsor needs a category such as `spices` or `kitchen-appliances`. Sponsors in a blocked category can't be added and stop showing if the category is blocked later. For AdSense, block the same categories in your AdSense account too, since the site can't filter Google's ads.
+
 ## Admin accounts
 
 Signing up never grants a role. To make yourself super admin, register in the app, then run on the server:

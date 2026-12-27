@@ -199,6 +199,12 @@ func (s *PostgresStore) GetSettings() model.AdminSettings {
 	if cfg.AI.DefaultProvider == "" {
 		cfg.AI.DefaultProvider = "auto"
 	}
+	if strings.TrimSpace(cfg.AI.AnthropicModel) == "" {
+		cfg.AI.AnthropicModel = model.DefaultAnthropicModel
+	}
+	if strings.TrimSpace(cfg.AI.GeminiModel) == "" {
+		cfg.AI.GeminiModel = model.DefaultGeminiModel
+	}
 	if cfg.Ads.MaxFeedFrequency <= 0 {
 		cfg.Ads.MaxFeedFrequency = 8
 	}
@@ -314,7 +320,7 @@ func (s *PostgresStore) ListSponsors() []model.Sponsor {
 
 	rows, err := s.pool.Query(ctx, `
 		SELECT sp.id::text, sp.brand_name, sp.campaign_label, sp.tagline_en, sp.tagline_hi, sp.cta_en, sp.cta_hi,
-		       sp.target_url, sp.placement, COALESCE(r.slug, ''), sp.active_from, sp.active_until, sp.is_active
+		       sp.target_url, sp.placement, COALESCE(r.slug, ''), sp.active_from, sp.active_until, sp.is_active, sp.category
 		FROM sponsors sp
 		LEFT JOIN recipes r ON r.id = sp.recipe_id
 		ORDER BY sp.is_active DESC, sp.active_from DESC
@@ -330,7 +336,7 @@ func (s *PostgresStore) ListSponsors() []model.Sponsor {
 		var sp model.Sponsor
 		if err := rows.Scan(
 			&sp.ID, &sp.BrandName, &sp.CampaignLabel, &sp.Tagline.EN, &sp.Tagline.HI, &sp.CTA.EN, &sp.CTA.HI,
-			&sp.TargetURL, &sp.Placement, &sp.RecipeSlug, &sp.ActiveFrom, &sp.ActiveUntil, &sp.IsActive,
+			&sp.TargetURL, &sp.Placement, &sp.RecipeSlug, &sp.ActiveFrom, &sp.ActiveUntil, &sp.IsActive, &sp.Category,
 		); err != nil {
 			continue
 		}
@@ -365,11 +371,11 @@ func (s *PostgresStore) CreateSponsor(sp model.Sponsor) (model.Sponsor, error) {
 	}
 
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO sponsors (brand_name, campaign_label, tagline_en, tagline_hi, cta_en, cta_hi, target_url, placement, recipe_id, active_from, active_until, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, $12)
+		INSERT INTO sponsors (brand_name, campaign_label, tagline_en, tagline_hi, cta_en, cta_hi, target_url, placement, recipe_id, active_from, active_until, is_active, category)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, $12, $13)
 		RETURNING id::text
 	`, sp.BrandName, sp.CampaignLabel, sp.Tagline.EN, sp.Tagline.HI, sp.CTA.EN, sp.CTA.HI,
-		sp.TargetURL, sp.Placement, recipeID, sp.ActiveFrom, sp.ActiveUntil, sp.IsActive).Scan(&sp.ID)
+		sp.TargetURL, sp.Placement, recipeID, sp.ActiveFrom, sp.ActiveUntil, sp.IsActive, sp.Category).Scan(&sp.ID)
 	if err != nil {
 		return model.Sponsor{}, err
 	}
@@ -402,10 +408,10 @@ func (s *PostgresStore) UpdateSponsor(sp model.Sponsor) (model.Sponsor, error) {
 		UPDATE sponsors
 		SET brand_name = $2, campaign_label = $3, tagline_en = $4, tagline_hi = $5,
 		    cta_en = $6, cta_hi = $7, target_url = $8, placement = $9, recipe_id = $10::uuid,
-		    active_from = $11, active_until = $12, is_active = $13
+		    active_from = $11, active_until = $12, is_active = $13, category = $14
 		WHERE id = $1::uuid
 	`, sp.ID, sp.BrandName, sp.CampaignLabel, sp.Tagline.EN, sp.Tagline.HI, sp.CTA.EN, sp.CTA.HI,
-		sp.TargetURL, sp.Placement, recipeID, sp.ActiveFrom, sp.ActiveUntil, sp.IsActive)
+		sp.TargetURL, sp.Placement, recipeID, sp.ActiveFrom, sp.ActiveUntil, sp.IsActive, sp.Category)
 	if err != nil {
 		return model.Sponsor{}, err
 	}

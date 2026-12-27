@@ -26,8 +26,8 @@ func DefaultAdminSettings() model.AdminSettings {
 		AI: model.AISettingsConfig{
 			DailyImportLimit: dailyLimit,
 			DefaultProvider:  "auto",
-			AnthropicModel:   "claude-3-5-haiku-latest",
-			GeminiModel:      "gemini-2.0-flash",
+			AnthropicModel:   model.DefaultAnthropicModel,
+			GeminiModel:      model.DefaultGeminiModel,
 			EnableLocalCLI:   enableCLI,
 			AllowBYOK:        true,
 			MaintenanceMode:  false,

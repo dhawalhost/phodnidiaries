@@ -71,6 +71,10 @@ func (s *Server) buildPublicAdsConfig(cfg model.AdminSettings) model.PublicAdsCo
 		if !sp.IsActive {
 			continue
 		}
+		// A category blocked after the sponsor was added stops it from showing.
+		if isBlockedCategory(sp.Category, cfg.Ads.BlockedCategories) {
+			continue
+		}
 		if !sp.ActiveFrom.IsZero() && sp.ActiveFrom.After(now) {
 			continue
 		}
@@ -89,7 +93,49 @@ func (s *Server) buildPublicAdsConfig(cfg model.AdminSettings) model.PublicAdsCo
 		AmazonAffiliateTag: strings.TrimSpace(cfg.Ads.AmazonAffiliateTag),
 		Slots:              slots,
 		Sponsors:           activeSponsors,
+		MaxFeedFrequency:   feedFrequency(cfg.Ads.MaxFeedFrequency),
 	}
+}
+
+func feedFrequency(n int) int {
+	if n < 4 || n > 20 {
+		return 8
+	}
+	return n
+}
+
+// normaliseCategory turns "Kitchen Appliances" into "kitchen-appliances".
+func normaliseCategory(c string) string {
+	return strings.Join(strings.Fields(strings.ToLower(strings.ReplaceAll(c, "_", " "))), "-")
+}
+
+func isBlockedCategory(category string, blocked []string) bool {
+	c := normaliseCategory(category)
+	if c == "" {
+		return false
+	}
+	for _, b := range blocked {
+		if normaliseCategory(b) == c {
+			return true
+		}
+	}
+	return false
+}
+
+// checkSponsorCategory normalises the category and refuses blocked ones. New
+// sponsors must have one; sponsors created before categories existed can still be
+// paused or edited without one.
+func (s *Server) checkSponsorCategory(w http.ResponseWriter, sp *model.Sponsor, required bool) bool {
+	sp.Category = normaliseCategory(sp.Category)
+	if sp.Category == "" && required {
+		writeError(w, http.StatusBadRequest, "category is required (for example: spices, dairy, kitchen-appliances)")
+		return false
+	}
+	if isBlockedCategory(sp.Category, s.store.GetSettings().Ads.BlockedCategories) {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("category %q is blocked in Ads settings", sp.Category))
+		return false
+	}
+	return true
 }
 
 func (s *Server) handleAdsTxt(w http.ResponseWriter, _ *http.Request) {
@@ -520,6 +566,9 @@ func (s *Server) handleAdminCreateSponsor(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid placement")
 		return
 	}
+	if !s.checkSponsorCategory(w, &req, true) {
+		return
+	}
 	if req.CampaignLabel == "" {
 		req.CampaignLabel = req.BrandName
 	}
@@ -558,6 +607,9 @@ func (s *Server) handleAdminUpdateSponsor(w http.ResponseWriter, r *http.Request
 	}
 	if !validPlacements[req.Placement] {
 		writeError(w, http.StatusBadRequest, "invalid placement")
+		return
+	}
+	if !s.checkSponsorCategory(w, &req, false) {
 		return
 	}
 	updated, err := s.store.UpdateSponsor(req)

@@ -242,3 +242,50 @@ func TestUserSuppliedURLsCannotReachInternalAddresses(t *testing.T) {
 		t.Fatalf("internal server was reached %d times", hits)
 	}
 }
+
+// Imports must never invent a recipe: unreadable sources fail with a clear,
+// bilingual reason instead of returning a built-in sample.
+func TestUnreadableSourcesFailClearly(t *testing.T) {
+	s := newTestStore()
+	p := importer.New(s) // guard on: the loopback link below can't be fetched
+	p.SetStageDelay(0)
+
+	cases := []struct {
+		name string
+		req  importer.Request
+		want string
+	}{
+		{"empty text", importer.Request{SourceType: "text"}, "Paste or type a recipe first"},
+		{"photo without text", importer.Request{SourceType: "photo", PhotoDataURL: "data:image/png;base64,AAAA"}, "Reading recipes from photos isn't switched on yet"},
+		{"website without link or text", importer.Request{SourceType: "website"}, "Add a recipe link"},
+		{"website with no readable recipe", importer.Request{SourceType: "website", URL: "http://127.0.0.1:1/recipe"}, "couldn't find a recipe on that page"},
+		{"video without text", importer.Request{SourceType: "video", URL: "https://www.youtube.com/watch?v=abc"}, "can't read videos yet"},
+		{"instagram without caption", importer.Request{SourceType: "video", URL: "https://www.instagram.com/reel/abc"}, "don't read Instagram"},
+	}
+	for _, c := range cases {
+		job := p.RunSync(c.req)
+		if job.Stage != "error" {
+			t.Errorf("%s: stage = %q, want error", c.name, job.Stage)
+			continue
+		}
+		if !strings.Contains(job.StageMessage.EN, c.want) || job.StageMessage.HI == "" {
+			t.Errorf("%s: message = %+v, want EN containing %q and a Hindi message", c.name, job.StageMessage, c.want)
+		}
+		if job.Recipe != nil {
+			t.Errorf("%s: should not produce a recipe, got %q", c.name, job.Recipe.Title.EN)
+		}
+	}
+}
+
+func TestPastedTextStillWorksForEverySource(t *testing.T) {
+	s := newTestStore()
+	p := importer.New(s)
+	p.SetStageDelay(0)
+	text := "Quick Jeera Rice\nServes 2\nIngredients:\n- 1 cup basmati rice\n- 1 tsp cumin\n- 2 cups water\nSteps:\n1. Rinse rice.\n2. Cook with cumin and water for 12 minutes."
+	for _, src := range []string{"text", "photo", "website", "video"} {
+		job := p.RunSync(importer.Request{SourceType: src, RawText: text, URL: "https://www.instagram.com/reel/abc"})
+		if job.Stage != "done" {
+			t.Errorf("%s with pasted text: stage = %q (%s)", src, job.Stage, job.Error)
+		}
+	}
+}
