@@ -127,7 +127,8 @@ export function AddPage({ lang }: { lang: Lang }) {
           setDraft(next.recipe);
           setPhase("preview");
         } else if (next.stage === "error") {
-          setError(next.error || "Import failed");
+          // The server sends the reason in both languages; show the reader's.
+          setError(tx(lang, next.stageMessage) || next.error || t(lang, "importFailed"));
           setPhase("input");
         }
       } catch (e) {
@@ -261,7 +262,7 @@ export function AddPage({ lang }: { lang: Lang }) {
   const EngineCard = (
     <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
       <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-soft">
-        Import Engine
+        {t(lang, "importEngine")}
       </p>
       <div className="mt-2.5 flex items-start justify-between gap-3">
         <p className="font-display text-xl leading-snug text-ink">{activeEngineLabel}</p>
@@ -269,10 +270,10 @@ export function AddPage({ lang }: { lang: Lang }) {
       </div>
       <p className="mt-2 text-sm leading-relaxed text-ink-soft">
         {aiSettings.mode === "byok"
-          ? "Your key stays inside this browser and is never stored on the server."
+          ? t(lang, "engineByokNote")
           : aiSettings.mode === "cli"
-            ? "Connected via AI Connectors on this machine (or Local Bridge for remote servers)."
-            : "Use the My AI Subscription tab with Claude, ChatGPT, Gemini, or Grok at zero API cost."}
+            ? t(lang, "engineCliNote")
+            : t(lang, "engineServerNote")}
       </p>
       <Link
         to={href(lang, "/profile")}
@@ -291,10 +292,10 @@ export function AddPage({ lang }: { lang: Lang }) {
         <aside className="hidden min-w-0 lg:col-span-4 lg:block">
           <div className="sticky top-20 space-y-5">
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
-              Kitchen Studio
+              {t(lang, "kitchenStudio")}
             </p>
             <h2 className="font-display text-4xl leading-[1.08] tracking-tight text-ink">
-              Structuring your recipe.
+              {t(lang, "structuringYourRecipe")}
             </h2>
             {EngineCard}
           </div>
@@ -309,7 +310,7 @@ export function AddPage({ lang }: { lang: Lang }) {
               {tx(lang, job.stageMessage)}
             </h1>
             <p className="mt-2 text-sm text-ink-soft">
-              Parsing quantities, checking nutrition, and aligning bilingual steps.
+              {t(lang, "importingSub")}
             </p>
 
             <ol className="mt-8 divide-y divide-line border-t border-b border-line">
@@ -365,7 +366,7 @@ export function AddPage({ lang }: { lang: Lang }) {
         <aside className="mb-6 min-w-0 lg:col-span-4 lg:mb-0">
           <div className="space-y-4 lg:sticky lg:top-20">
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
-              Editorial Review
+              {t(lang, "editorialReview")}
             </p>
             <h1 className="font-display text-3xl leading-[1.08] tracking-tight text-ink sm:text-4xl">
               {t(lang, "reviewTitle")}
@@ -374,7 +375,7 @@ export function AddPage({ lang }: { lang: Lang }) {
 
             <div className="flex items-center justify-between rounded-[var(--radius-card)] border border-line bg-paper p-3.5">
               <span className="text-xs font-semibold uppercase tracking-[0.1em] text-ink-soft">
-                Preview Script
+                {t(lang, "previewScript")}
               </span>
               <div className="flex rounded-full border border-line bg-cream p-0.5 text-xs font-semibold">
                 {(["en", "hi"] as const).map((l) => (
@@ -475,7 +476,7 @@ export function AddPage({ lang }: { lang: Lang }) {
           {flags.length > 0 && (
             <div className="rounded-[var(--radius-card)] border border-turmeric/60 bg-turmeric-soft p-4">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink">
-                Assumptions to verify
+                {t(lang, "assumptionsToVerify")}
               </p>
               <ul className="mt-2 space-y-1.5 text-sm text-ink">
                 {flags.map((f, idx) => (
@@ -663,7 +664,7 @@ export function AddPage({ lang }: { lang: Lang }) {
         <div className="space-y-6 lg:sticky lg:top-20">
           <div>
             <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-chilli">
-              Kitchen Studio
+              {t(lang, "kitchenStudio")}
             </p>
             <h1 className="mt-2 font-display text-4xl leading-[1.06] tracking-tight text-ink sm:text-[2.75rem]">
               {t(lang, "addTitle")}
@@ -731,7 +732,7 @@ export function AddPage({ lang }: { lang: Lang }) {
           {method === "text" && (
             <label className="block">
               <span className="mb-2 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
-                Paste notes, WhatsApp message, or rough draft
+                {t(lang, "pasteNotesLabel")}
               </span>
               <textarea
                 rows={12}
@@ -748,14 +749,10 @@ export function AddPage({ lang }: { lang: Lang }) {
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper text-ink-soft">
                 <Icon name="camera" size={22} />
               </div>
-              <p className="mt-3 text-sm font-medium text-ink">
-                Upload a cookbook page or handwritten Hindi note
-              </p>
-              <p className="mt-1 text-xs text-ink-soft">
-                Or continue without a file to test the Hindi notebook sample.
-              </p>
+              <p className="mt-3 text-sm font-medium text-ink">{t(lang, "photoUploadTitle")}</p>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-ink-soft">{t(lang, "photoNoOcrNote")}</p>
               <label className="press-tactile mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink bg-paper px-5 py-2.5 text-sm font-semibold text-ink hover:bg-cream">
-                <span>Choose image</span>
+                <span>{t(lang, "chooseImage")}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -766,10 +763,21 @@ export function AddPage({ lang }: { lang: Lang }) {
               {photoDataUrl && (
                 <img
                   src={photoDataUrl}
-                  alt="Recipe preview"
+                  alt={t(lang, "photoUploadTitle")}
                   className="mx-auto mt-5 max-h-64 rounded-xl border border-line"
                 />
               )}
+              <label className="mt-6 block text-left">
+                <span className="mb-1.5 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                  {t(lang, "photoTextLabel")}
+                </span>
+                <textarea
+                  rows={8}
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                  className="w-full rounded-2xl border border-line bg-paper p-4 text-sm leading-relaxed text-ink outline-none focus:border-chilli"
+                />
+              </label>
             </div>
           )}
 
@@ -777,7 +785,7 @@ export function AddPage({ lang }: { lang: Lang }) {
             <div className="space-y-4">
               <label className="block">
                 <span className="mb-1.5 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
-                  {method === "website" ? "Recipe URL" : "YouTube or Reel URL"}
+                  {t(lang, method === "website" ? "recipeUrl" : "videoUrl")}
                 </span>
                 <input
                   type="url"
@@ -793,12 +801,12 @@ export function AddPage({ lang }: { lang: Lang }) {
               </label>
               {method === "video" && (
                 <p className="rounded-xl border border-turmeric/40 bg-turmeric-soft px-4 py-2.5 text-xs leading-relaxed text-ink">
-                  {t(lang, "instagramHint")}
+                  {t(lang, "videoNeedsTextNote")} {t(lang, "instagramHint")}
                 </p>
               )}
               <label className="block">
                 <span className="mb-1.5 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-soft">
-                  Optional text or caption
+                  {t(lang, "optionalTextOrCaption")}
                 </span>
                 <textarea
                   rows={6}
@@ -915,7 +923,7 @@ export function AddPage({ lang }: { lang: Lang }) {
 
           <div className="mt-6 flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-ink-soft">
-              Nothing is published until you review and approve the preview.
+              {t(lang, "nothingPublishedUntilReview")}
             </p>
             <button
               type="submit"

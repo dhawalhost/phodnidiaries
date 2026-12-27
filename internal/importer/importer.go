@@ -210,8 +210,12 @@ func (p *Pipeline) sleepStage() {
 func (p *Pipeline) run(id string, req Request) {
 	// Stage 1: Reading / Intake
 	p.updateStage(id, "reading", model.T{EN: "Reading source input...", HI: "रेसिपी का इनपुट पढ़ रहे हैं..."})
-	rawText, sourceNote, sourceCredit := p.intake(req)
+	rawText, sourceNote, sourceCredit, fail := p.intake(req)
 	p.sleepStage()
+	if fail != nil {
+		p.failJobT(id, *fail)
+		return
+	}
 
 	// Stage 2: Structuring (user JSON bridge, user BYOK, allowlisted local CLI, server LLM, or smart local parser)
 	p.updateStage(id, "structuring", model.T{EN: "Structuring ingredients and steps...", HI: "सामग्री और स्टेप्स व्यवस्थित कर रहे हैं..."})
@@ -413,43 +417,76 @@ func (p *Pipeline) run(id string, req Request) {
 	}
 }
 
-func (p *Pipeline) intake(req Request) (text, note, credit string) {
+// Messages shown when an import can't read its source. Imports never fall back to a
+// built-in sample recipe: people must always get their own recipe or a clear reason.
+var (
+	msgNeedText = model.T{
+		EN: "Paste or type a recipe first.",
+		HI: "पहले कोई रेसिपी पेस्ट करें या लिखें।",
+	}
+	msgPhotoUnavailable = model.T{
+		EN: `Reading recipes from photos isn't switched on yet. Choose "Paste text" and type the recipe from the photo instead.`,
+		HI: `फ़ोटो से रेसिपी पढ़ना अभी चालू नहीं है। "टेक्स्ट पेस्ट करें" चुनें और फ़ोटो वाली रेसिपी टाइप करें।`,
+	}
+	msgNeedLinkOrText = model.T{
+		EN: "Add a recipe link, or paste the recipe text in the box below.",
+		HI: "रेसिपी का लिंक डालें, या नीचे दिए बॉक्स में रेसिपी का टेक्स्ट पेस्ट करें।",
+	}
+	msgWebsiteNoRecipe = model.T{
+		EN: "We couldn't find a recipe on that page. Paste the recipe text in the box below and try again.",
+		HI: "उस पेज पर हमें रेसिपी नहीं मिली। नीचे दिए बॉक्स में रेसिपी का टेक्स्ट पेस्ट करके फिर से कोशिश करें।",
+	}
+	msgVideoUnavailable = model.T{
+		EN: "We can't read videos yet. Paste the video's description or the recipe in the box below.",
+		HI: "हम अभी वीडियो नहीं पढ़ पाते। नीचे दिए बॉक्स में वीडियो का विवरण या रेसिपी पेस्ट करें।",
+	}
+	msgInstagram = model.T{
+		EN: "We don't read Instagram posts. Paste the reel's caption in the box below.",
+		HI: "हम इंस्टाग्राम पोस्ट नहीं पढ़ते। नीचे दिए बॉक्स में रील का कैप्शन पेस्ट करें।",
+	}
+)
+
+// intake turns the request into recipe text. When the source can't be read it
+// returns fail, a message for the person, instead of any text.
+func (p *Pipeline) intake(req Request) (text, note, credit string, fail *model.T) {
+	pasted := strings.TrimSpace(req.RawText)
 	switch req.SourceType {
 	case "photo":
-		if strings.TrimSpace(req.RawText) != "" {
-			return req.RawText, "Extracted from uploaded photo note.", ""
+		// Photos are kept as the recipe's picture, but reading text from them (OCR)
+		// isn't wired to an AI model yet. Typed text alongside a photo still works.
+		if pasted != "" {
+			return req.RawText, "Typed from an uploaded photo.", "", nil
 		}
-		return sampleHindiPhotoRecipe, "Simulated handwritten Hindi notebook OCR (set ANTHROPIC_API_KEY or GEMINI_API_KEY for live vision OCR).", ""
+		return "", "", "", &msgPhotoUnavailable
 	case "website":
 		if req.URL != "" {
-			credit = req.URL
 			if extracted, ok := p.fetchWebsiteRecipe(req.URL); ok {
-				return extracted, "Fetched recipe markup from website link.", req.URL
+				return extracted, "Fetched recipe markup from website link.", req.URL, nil
 			}
 		}
-		if strings.TrimSpace(req.RawText) != "" {
-			return req.RawText, "Used pasted text fallback.", credit
+		if pasted != "" {
+			return req.RawText, "Used pasted text.", req.URL, nil
 		}
-		return sampleWebsiteRecipe, "Simulated website schema.org Recipe extraction (link unreachable or blocked in offline prototype).", credit
+		if req.URL == "" {
+			return "", "", "", &msgNeedLinkOrText
+		}
+		return "", "", "", &msgWebsiteNoRecipe
 	case "video":
-		if req.URL != "" {
-			credit = req.URL
+		if pasted != "" {
 			if strings.Contains(strings.ToLower(req.URL), "instagram") {
-				if strings.TrimSpace(req.RawText) != "" {
-					return req.RawText, "Parsed pasted Instagram caption (we never scrape Instagram).", req.URL
-				}
-				return sampleVideoRecipe, "Instagram links aren't scraped. Shown as simulated caption import — paste the caption directly when adding a real reel.", req.URL
+				return req.RawText, "Parsed pasted Instagram caption (we never scrape Instagram).", req.URL, nil
 			}
+			return req.RawText, "Parsed pasted video description.", req.URL, nil
 		}
-		if strings.TrimSpace(req.RawText) != "" {
-			return req.RawText, "Parsed video description/captions.", credit
+		if strings.Contains(strings.ToLower(req.URL), "instagram") {
+			return "", "", "", &msgInstagram
 		}
-		return sampleVideoRecipe, "Simulated YouTube video description/caption import (prototype mode).", credit
+		return "", "", "", &msgVideoUnavailable
 	default:
-		if strings.TrimSpace(req.RawText) == "" {
-			return samplePastedRecipe, "Used sample pasted recipe.", ""
+		if pasted == "" {
+			return "", "", "", &msgNeedText
 		}
-		return req.RawText, "", ""
+		return req.RawText, "", "", nil
 	}
 }
 
@@ -513,6 +550,18 @@ func (p *Pipeline) fetchWebsiteRecipe(rawURL string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// failJobT fails a job with a message in both languages (shown to the person as is).
+func (p *Pipeline) failJobT(id string, msg model.T) {
+	job, ok := p.store.GetImportJob(id)
+	if !ok {
+		return
+	}
+	job.Stage = "error"
+	job.Error = msg.EN
+	job.StageMessage = msg
+	p.store.SaveImportJob(job)
 }
 
 func (p *Pipeline) failJob(id, msg string) {
@@ -635,10 +684,10 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 	case "anthropic":
 		modelUsed = strings.TrimSpace(modelName)
 		if modelUsed == "" {
-			modelUsed = "claude-3-5-haiku-latest"
+			modelUsed = model.DefaultAnthropicModel
 			cost = 0.0025
 			if req.SourceType == "photo" {
-				modelUsed = "claude-3-5-sonnet-latest"
+				modelUsed = model.DefaultAnthropicPhotoModel
 				cost = 0.012
 			}
 		}
@@ -676,7 +725,7 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 	case "gemini":
 		modelUsed = strings.TrimSpace(modelName)
 		if modelUsed == "" {
-			modelUsed = "gemini-2.0-flash"
+			modelUsed = model.DefaultGeminiModel
 			cost = 0.001
 		}
 		endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", modelUsed, apiKey)
@@ -714,7 +763,7 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 				endpoint = "https://api.openai.com/v1"
 			}
 			if strings.TrimSpace(modelName) == "" {
-				modelUsed = "gpt-4o-mini"
+				modelUsed = model.DefaultOpenAIModel
 				cost = 0.001
 			} else {
 				modelUsed = strings.TrimSpace(modelName)
@@ -724,7 +773,7 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 				endpoint = "https://api.x.ai/v1"
 			}
 			if strings.TrimSpace(modelName) == "" {
-				modelUsed = "grok-3-mini"
+				modelUsed = model.DefaultGrokModel
 				cost = 0.0015
 			} else {
 				modelUsed = strings.TrimSpace(modelName)
@@ -735,7 +784,7 @@ func (p *Pipeline) callLLMWithKey(provider, apiKey, modelName, baseURL, rawText 
 			}
 			modelUsed = strings.TrimSpace(modelName)
 			if modelUsed == "" {
-				modelUsed = "gpt-4o-mini"
+				modelUsed = model.DefaultOpenAIModel
 			}
 		}
 		if !strings.HasSuffix(endpoint, "/chat/completions") {
@@ -1429,62 +1478,8 @@ func findDuplicates(r model.Recipe, existing []model.EnrichedRecipe, ingMap map[
 	return matches
 }
 
-const samplePastedRecipe = `Quick Dal Tadka
-Serves 4
-Ingredients:
-- 1 cup toor dal
-- 1 medium onion, chopped
-- 2 medium tomatoes, chopped
-- some oil
-- salt to taste
-- 1 tsp jeera
-- 1/2 tsp turmeric
-Steps:
-1. Wash dal and pressure cook for 3 whistles with turmeric and water.
-2. Heat oil in a pan and let jeera splutter.
-3. Add onion and saute until soft, about 4 min.
-4. Add tomatoes and cook 5 min until soft.
-5. Pour tadka over dal and simmer 5 min.`
-
-const sampleHindiPhotoRecipe = `घर जैसा राजमा मसाला
-Serves 4
-Ingredients:
-- 1 cup rajma
-- 2 medium onions
-- 2 medium tomatoes
-- some oil
-- salt to taste
-- 1 tsp jeera
-Steps:
-1. Soak rajma overnight and boil hard for 10 min before pressure cooking for 5 whistles.
-2. Heat oil, add jeera and let it splutter.
-3. Cook onions until translucent, 4 min.
-4. Add tomatoes and simmer until oil separates, 6 min.`
-
-const sampleWebsiteRecipe = `Easy Paneer Bhurji
-Serves 2
-Ingredients:
-- 200 g paneer
-- 1 medium onion
-- 1 medium tomato
-- 1 tsp jeera
-- some oil
-- salt to taste
-Steps:
-1. Heat oil in a pan and splutter jeera.
-2. Cook onion until soft, 3 min.
-3. Add tomato and cook 4 min.
-4. Add crumbled paneer and cook 3 min.`
-
-const sampleVideoRecipe = `5-Minute Masala Omelette
-Serves 1
-Ingredients:
-- 2 eggs
-- 1 medium onion
-- 1 green chilli
-- some oil
-- salt to taste
-Steps:
-1. Whisk eggs with chopped onion, chilli and salt.
-2. Heat oil in a pan on medium heat.
-3. Pour mixture and cook 3 min until fully set.`
+// ReviewChecks re-runs the food-safety and duplicate checks on a recipe being
+// submitted, so decisions like auto-publishing never rely on what the browser sent.
+func (p *Pipeline) ReviewChecks(r model.Recipe) ([]model.SafetyWarning, []model.DuplicateMatch) {
+	return checkSafety(r, ""), findDuplicates(r, p.store.ListPublishedRecipes(true), p.store.IngredientMap())
+}

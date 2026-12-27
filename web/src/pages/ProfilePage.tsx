@@ -518,10 +518,10 @@ export function ProfilePage({ lang }: { lang: Lang }) {
                   onChange={(e) => setAiSettings({ ...aiSettings, provider: e.target.value as LLMProviderId })}
                   className="h-10 w-full rounded-xl border border-line bg-cream/50 px-3 font-medium text-ink outline-none focus:border-chilli focus:bg-paper"
                 >
-                  <option value="gemini">Google Gemini (default: gemini-2.0-flash)</option>
-                  <option value="anthropic">Anthropic Claude (default: claude-3-5-haiku)</option>
-                  <option value="openai">OpenAI (default: gpt-4o-mini)</option>
-                  <option value="grok">xAI Grok (default: grok-3-mini)</option>
+                  <option value="gemini">Google Gemini (default: gemini-3.5-flash-lite)</option>
+                  <option value="anthropic">Anthropic Claude (default: claude-haiku-5-5)</option>
+                  <option value="openai">OpenAI (default: gpt-6-luna)</option>
+                  <option value="grok">xAI Grok (default: grok-4.3)</option>
                   <option value="custom">Custom OpenAI-compatible (OpenRouter / Ollama / proxy)</option>
                 </select>
                 <input
